@@ -8,6 +8,9 @@ import { renderSpektraImage } from './spektra/spektraClient.js';
 import './spektra/spektra.css';
 import { ImageEditPanel } from './editor/ImageEditPanel.jsx';
 import './editor/editor.css';
+import { MultiImagePanel } from './studio/MultiImagePanel.jsx';
+import { AiPosterPanel } from './studio/AiPosterPanel.jsx';
+import './studio/studio.css';
 
 const getPiexif = () => (piexif?.load ? piexif : (piexif?.default || piexif));
 
@@ -271,8 +274,8 @@ function App() {
   const [uploadedImages, setUploadedImages] = useState([]); // [{ id, file, src, styledSrc, activeStyle }]
   const [activeIdx, setActiveIdx] = useState(0); 
   const [activeTab, setActiveTab] = useState('photos'); // 'photos' | 'edit' | 'style' | 'cover' | 'copy'
-  const [editSubTab, setEditSubTab] = useState('expand'); // 'expand' | 'erase' | 'bokeh' | 'basic'
-  const [coverSubTab, setCoverSubTab] = useState('template'); // 'template' | 'text' | 'depth'
+  const [editSubTab, setEditSubTab] = useState('magic'); // 'magic' | 'expand' | 'erase' | 'bokeh' | 'basic'
+  const [coverSubTab, setCoverSubTab] = useState('template'); // 'template' | 'text' | 'depth' | 'ai-poster'
   const [h5FrameMode, setH5FrameMode] = useState(true); // Mobile H5 shell preview on desktop
 
   // WeChat Save Modal & Toast States
@@ -396,6 +399,16 @@ function App() {
   const [eraseBrushStrokes, setEraseBrushStrokes] = useState([]);
   const [bokehFocusPoint, setBokehFocusPoint] = useState({ x: 0.5, y: 0.5 });
   const [isBokehTapFocusActive, setIsBokehTapFocusActive] = useState(false);
+
+  // Seedream 5.5 Cutout, Sticker & AI Poster States
+  const [aiPosterUri, setAiPosterUri] = useState('');
+  const [isGeneratingCutout, setIsGeneratingCutout] = useState(false);
+  const [cutoutSubjectHint, setCutoutSubjectHint] = useState('');
+  const [generatedStickers, setGeneratedStickers] = useState({}); // { [imageId]: { dataUrl, style } }
+  const [coverStickerEnabled, setCoverStickerEnabled] = useState(false);
+  const [coverStickerPos, setCoverStickerPos] = useState('br'); // 'tr' | 'br' | 'tl' | 'bl'
+  const [coverStickerSize, setCoverStickerSize] = useState(0.28);
+  const [stickerStyle, setStickerStyle] = useState('white-border'); // 'white-border' | '3d-chibi' | 'hand-drawn'
 
   // Refs
   const fileInputRef = useRef(null);
@@ -622,6 +635,112 @@ function App() {
     return await handleDetectSubjectOutline(targetIdx, false, { switchToCover: false, silent });
   };
 
+  // Seedream 5.5 Universal Subject Cutout (supports pets, food, coffee, buildings, people)
+  const handleUniversalCutout = async (targetIdx = coverImageIdx, subjectHint = '') => {
+    const target = uploadedImages[targetIdx] || uploadedImages[activeIdx] || uploadedImages[0];
+    if (!target) return;
+
+    setIsGeneratingCutout(true);
+    setErrorMsg('');
+    try {
+      const actualSrc = target.styledSrc || target.src;
+      const compressed = await resizeImageBase64(actualSrc, 1440, 0.9);
+      const res = await fetch(`${API_BASE}/api/ai/cutout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          image: compressed,
+          width: target.width,
+          height: target.height,
+          mode: 'subject_mask',
+          subjectHint
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '万物透明抠图失败');
+
+      const cutImg = new Image();
+      await new Promise((resolve, reject) => {
+        cutImg.onload = resolve;
+        cutImg.onerror = reject;
+        cutImg.src = data.image;
+      });
+
+      const baseImg = new Image();
+      if (!actualSrc.startsWith('data:')) baseImg.crossOrigin = 'anonymous';
+      await new Promise((resolve, reject) => {
+        baseImg.onload = resolve;
+        baseImg.onerror = reject;
+        baseImg.src = actualSrc;
+      });
+
+      const targetW = baseImg.naturalWidth || baseImg.width || target.width || 1024;
+      const targetH = baseImg.naturalHeight || baseImg.height || target.height || 1024;
+      const maskCanvas = document.createElement('canvas');
+      maskCanvas.width = targetW;
+      maskCanvas.height = targetH;
+      const mctx = maskCanvas.getContext('2d');
+      mctx.drawImage(cutImg, 0, 0, targetW, targetH);
+      mctx.globalCompositeOperation = 'source-in';
+      mctx.fillStyle = '#FFFFFF';
+      mctx.fillRect(0, 0, targetW, targetH);
+
+      setOutlineMasks((prev) => ({ ...prev, [targetIdx]: maskCanvas }));
+      setSubjectOcclusion(true);
+      setAiPosterUri('');
+      setActivePreviewTab('cover');
+      showToast('🧩 Seedream 5.5 万物高精度抠图完成，已开启 3D 穿插！');
+    } catch (err) {
+      console.error('[UniversalCutout]', err);
+      setErrorMsg(err.message || '万物抠图失败，请重试');
+    } finally {
+      setIsGeneratingCutout(false);
+    }
+  };
+
+  // Seedream 5.5 Native RGBA Sticker Generator
+  const handleGenerateSticker = async (targetIdx = coverImageIdx, nextStyle = stickerStyle) => {
+    const target = uploadedImages[targetIdx] || uploadedImages[activeIdx] || uploadedImages[0];
+    if (!target) return;
+
+    setIsLoading(true);
+    setAiOperationName('Seedream 5.5 正在制作透明底主体贴纸');
+    setErrorMsg('');
+    try {
+      const actualSrc = target.styledSrc || target.src;
+      const compressed = await resizeImageBase64(actualSrc, 1440, 0.9);
+      const res = await fetch(`${API_BASE}/api/ai/cutout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          image: compressed,
+          width: target.width,
+          height: target.height,
+          mode: 'sticker',
+          subjectHint: cutoutSubjectHint,
+          stickerStyle: nextStyle
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '贴纸生成失败');
+
+      setGeneratedStickers((prev) => ({
+        ...prev,
+        [target.id]: { dataUrl: data.image, style: nextStyle }
+      }));
+      setCoverStickerEnabled(true);
+      setAiPosterUri('');
+      setActivePreviewTab('cover');
+      showToast('🎨 透明底贴纸已生成并贴到封面！');
+    } catch (err) {
+      console.error('[GenerateSticker]', err);
+      setErrorMsg(err.message || '贴纸生成失败');
+    } finally {
+      setIsLoading(false);
+      setAiOperationName('');
+    }
+  };
+
   // Handle pointer events on doodle overlay canvas
   const handleDoodlePointerDown = (e) => {
     isDrawingRef.current = true;
@@ -715,6 +834,7 @@ function App() {
     if (!target) return;
 
     let isMounted = true;
+    const activeSticker = generatedStickers[target.id]?.dataUrl || '';
     const timer = setTimeout(async () => {
       try {
         const src = target.styledSrc || target.src;
@@ -732,6 +852,10 @@ function App() {
           outlineWidth,
           outlineMask: outlineMasks[coverImageIdx] || null,
           doodleStrokes: doodleStrokes[coverImageIdx] || [],
+          stickerDataUrl: activeSticker,
+          stickerEnabled: coverStickerEnabled,
+          stickerPos: coverStickerPos,
+          stickerSize: coverStickerSize,
           exif: target.exif
         });
         if (isMounted) {
@@ -746,7 +870,7 @@ function App() {
       isMounted = false;
       clearTimeout(timer);
     };
-  }, [uploadedImages, coverImageIdx, activeIdx, coverStyle, coverTag, coverTitle, coverSubtitle, coverPosition, coverAlign, subjectOcclusion, outlineEnabled, outlineType, outlineColor, outlineWidth, outlineMasks, doodleStrokes]);
+  }, [uploadedImages, coverImageIdx, activeIdx, coverStyle, coverTag, coverTitle, coverSubtitle, coverPosition, coverAlign, subjectOcclusion, outlineEnabled, outlineType, outlineColor, outlineWidth, outlineMasks, doodleStrokes, generatedStickers, coverStickerEnabled, coverStickerPos, coverStickerSize]);
 
   // Handle multiple photos upload
   const handlePhotosUpload = async (e) => {
@@ -1182,6 +1306,63 @@ function App() {
     });
   };
 
+  // Multi-image synergy helpers
+  const handleApplyToneSyncResult = (targetId, dataUrl) => {
+    const targetIdx = uploadedImages.findIndex((img) => img.id === targetId);
+    setUploadedImages((prev) =>
+      prev.map((img) =>
+        img.id === targetId
+          ? {
+              ...img,
+              styledSrc: dataUrl,
+              activeStyle: 'tone_sync',
+              activeStyleLabel: '🎨 套图色调统一',
+              spektraApplied: false
+            }
+          : img
+      )
+    );
+    if (targetIdx !== -1) {
+      setOutlineMasks((prev) => {
+        if (!prev[targetIdx]) return prev;
+        const next = { ...prev };
+        delete next[targetIdx];
+        return next;
+      });
+    }
+    setActivePreviewTab('styled');
+  };
+
+  const handleAddMultiGeneratedResult = (dataUrl, width, height, label) => {
+    if (uploadedImages.length < 4) {
+      const id = Math.random().toString(36).substring(2, 9);
+      const newItem = {
+        id,
+        file: null,
+        src: dataUrl,
+        styledSrc: null,
+        activeStyle: null,
+        editTag: label,
+        selected: true,
+        width: width || 1200,
+        height: height || 1600,
+        exif: uploadedImages[activeIdx]?.exif || null,
+        isRaw: false,
+        rawData: null
+      };
+      const nextIdx = uploadedImages.length;
+      setUploadedImages((prev) => [...prev, newItem]);
+      setActiveIdx(nextIdx);
+      setCoverImageIdx(nextIdx);
+      setActivePreviewTab('styled');
+    } else {
+      const active = uploadedImages[activeIdx];
+      if (active) {
+        commitImageEdit(active.id, { dataUrl, width, height, label });
+      }
+    }
+  };
+
   // Clear transient edit overlays when switching photo, main tab, or edit sub-tab
   useEffect(() => {
     setEditLivePreviewUri('');
@@ -1193,6 +1374,10 @@ function App() {
       setIsBokehTapFocusActive(false);
     }
   }, [activeIdx, activeTab, editSubTab]);
+
+  useEffect(() => {
+    setAiPosterUri('');
+  }, [activeIdx, coverImageIdx]);
 
   // Redraw erase brush canvas whenever strokes or active canvas size update
   const redrawEraseCanvas = (strokesToDraw = eraseBrushStrokes) => {
@@ -1778,11 +1963,18 @@ function App() {
     const target = uploadedImages[coverImageIdx] || uploadedImages[activeIdx];
     if (!target) return;
 
+    if (aiPosterUri && coverSubTab === 'ai-poster') {
+      const fileName = `xhs-ai-poster-${Date.now()}.jpg`;
+      handleSaveOrDownloadImage(aiPosterUri, fileName, 'AI 原生大刊封面');
+      return;
+    }
+
     try {
       setIsLoading(true);
       setAiOperationName('正在导出高清封面标题图');
 
       const src = target.styledSrc || target.src;
+      const activeSticker = generatedStickers[target.id]?.dataUrl || '';
       const dataUri = await renderCoverCanvas(src, {
         tag: coverTag,
         title: coverTitle,
@@ -1797,6 +1989,10 @@ function App() {
         outlineWidth,
         outlineMask: outlineMasks[coverImageIdx] || null,
         doodleStrokes: doodleStrokes[coverImageIdx] || [],
+        stickerDataUrl: activeSticker,
+        stickerEnabled: coverStickerEnabled,
+        stickerPos: coverStickerPos,
+        stickerSize: coverStickerSize,
         exif: target.exif
       });
 
@@ -2342,6 +2538,10 @@ function App() {
     outlineWidth = 10,
     outlineMask = null,
     doodleStrokes = [],
+    stickerDataUrl = '',
+    stickerEnabled = false,
+    stickerPos = 'br',
+    stickerSize = 0.28,
     exif = null
   }) => {
     return new Promise((resolve, reject) => {
@@ -2355,7 +2555,7 @@ function App() {
         img.crossOrigin = 'anonymous';
       }
 
-      img.onload = () => {
+      img.onload = async () => {
         try {
           const w = img.width;
           const h = img.height;
@@ -3261,6 +3461,45 @@ function App() {
             }
           }
 
+          // 5. Optional Seedream 5.5 Transparent Subject Sticker Overlay
+          if (stickerEnabled && stickerDataUrl) {
+            try {
+              const sImg = await new Promise((resSticker, rejSticker) => {
+                const si = new Image();
+                si.onload = () => resSticker(si);
+                si.onerror = rejSticker;
+                si.src = stickerDataUrl;
+              });
+              const targetBox = Math.min(w, h) * Math.min(0.45, Math.max(0.16, stickerSize || 0.28));
+              const sw = sImg.naturalWidth || sImg.width;
+              const sh = sImg.naturalHeight || sImg.height;
+              const fitScale = Math.min(targetBox / Math.max(1, sw), targetBox / Math.max(1, sh));
+              const dw = sw * fitScale;
+              const dh = sh * fitScale;
+              const margin = Math.round(Math.min(w, h) * 0.045);
+              let sx = w - dw - margin;
+              let sy = h - dh - margin;
+              if (stickerPos === 'tl') {
+                sx = margin;
+                sy = margin;
+              } else if (stickerPos === 'tr') {
+                sx = w - dw - margin;
+                sy = margin;
+              } else if (stickerPos === 'bl') {
+                sx = margin;
+                sy = h - dh - margin;
+              }
+              ctx.save();
+              ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+              ctx.shadowBlur = Math.round(14 * scale);
+              ctx.shadowOffsetY = Math.round(6 * scale);
+              ctx.drawImage(sImg, sx, sy, dw, dh);
+              ctx.restore();
+            } catch (stickerErr) {
+              console.warn('[renderCoverCanvas] Sticker overlay failed:', stickerErr);
+            }
+          }
+
           // Export as JPEG with 0.95 quality
           const watermarkedDataUri = canvas.toDataURL('image/jpeg', 0.95);
 
@@ -3628,12 +3867,13 @@ function App() {
                     className="h5-stage-action-btn"
                     onClick={async () => {
                       if (activePreviewTab === 'cover') {
-                        if (coverPreviewUri) {
+                        const activeCoverOutput = (aiPosterUri && coverSubTab === 'ai-poster') ? aiPosterUri : coverPreviewUri;
+                        if (activeCoverOutput) {
                           setWechatSaveModal({
                             isOpen: true,
-                            imageSrc: coverPreviewUri,
-                            title: `小红书封面图 (${coverStyle})`,
-                            fileName: `xhs-cover-${coverStyle}-${Date.now()}.jpg`
+                            imageSrc: activeCoverOutput,
+                            title: (aiPosterUri && coverSubTab === 'ai-poster') ? 'AI 原生大刊封面' : `小红书封面图 (${coverStyle})`,
+                            fileName: `xhs-cover-${coverSubTab === 'ai-poster' && aiPosterUri ? 'ai-poster' : coverStyle}-${Date.now()}.jpg`
                           });
                         } else {
                           downloadCoverImage();
@@ -3679,10 +3919,14 @@ function App() {
                 {/* Floating Mode Status Chip */}
                 <div className="h5-canvas-chip top-left">
                   {activePreviewTab === 'cover' ? (
-                    <>
-                      <span>{coverStyleBadgeMap[coverStyle] || '🏷️ 封面大片'}</span>
-                      {subjectOcclusion && <span className="chip-accent">3D穿插</span>}
-                    </>
+                    (aiPosterUri && coverSubTab === 'ai-poster') ? (
+                      <span>✨ Seedream 5.5 原生大刊封面</span>
+                    ) : (
+                      <>
+                        <span>{coverStyleBadgeMap[coverStyle] || '🏷️ 封面大片'}</span>
+                        {subjectOcclusion && <span className="chip-accent">3D穿插</span>}
+                      </>
+                    )
                   ) : (
                     <span>
                       {editLivePreviewUri
@@ -3723,15 +3967,15 @@ function App() {
                 )}
 
                 {activePreviewTab === 'cover' ? (
-                  coverPreviewUri ? (
+                  ((aiPosterUri && coverSubTab === 'ai-poster') || coverPreviewUri) ? (
                     <div className="h5-canvas-img-wrap">
                       <img
                         ref={previewImgRef}
-                        src={coverPreviewUri}
+                        src={(aiPosterUri && coverSubTab === 'ai-poster') ? aiPosterUri : coverPreviewUri}
                         alt="Cover Preview"
                         className="h5-stage-img"
                       />
-                      {isDoodleMode && (
+                      {isDoodleMode && !(aiPosterUri && coverSubTab === 'ai-poster') && (
                         <canvas
                           ref={doodleCanvasRef}
                           onPointerDown={handleDoodlePointerDown}
@@ -4021,8 +4265,8 @@ function App() {
                       setActivePreviewTab('styled');
                     }}
                   >
-                    <span>🎞️ 物理胶片暗房</span>
-                    <span className="spk-mode-badge">SpektraLab</span>
+                    <span>🎞️ 胶片暗房</span>
+                    <span className="spk-mode-badge">Pro</span>
                   </button>
                   <button
                     type="button"
@@ -4033,6 +4277,16 @@ function App() {
                     }}
                   >
                     <span>🎨 画风重绘</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`spk-mode-btn multi-tab ${styleMode === 'multi' ? 'active' : ''}`}
+                    onClick={() => {
+                      setStyleMode('multi');
+                      setActivePreviewTab('styled');
+                    }}
+                  >
+                    <span>🔗 多图联动</span>
                   </button>
                 </div>
 
@@ -4046,6 +4300,25 @@ function App() {
                     isBatchProcessing={isBatchSpektra}
                     onBatchDevelop={handleBatchSpektraDevelop}
                     onRestoreOriginal={restoreToOriginal}
+                  />
+                ) : styleMode === 'multi' ? (
+                  <MultiImagePanel
+                    uploadedImages={uploadedImages}
+                    activeIdx={activeIdx}
+                    apiBase={API_BASE}
+                    onTriggerUpload={() => fileInputRef.current?.click()}
+                    onApplyToneSync={handleApplyToneSyncResult}
+                    onAddGeneratedResult={handleAddMultiGeneratedResult}
+                    onStartLoading={(label) => {
+                      setIsLoading(true);
+                      setAiOperationName(label || 'Seedream 5.5 多图处理中');
+                    }}
+                    onStopLoading={() => {
+                      setIsLoading(false);
+                      setAiOperationName('');
+                    }}
+                    onError={setErrorMsg}
+                    onToast={showToast}
                   />
                 ) : (
               <div className="h5-panel-card">
@@ -4207,9 +4480,10 @@ function App() {
                 {/* H5 Sub-Navigation Pills inside Cover Studio */}
                 <div className="h5-subtab-bar">
                   {[
-                    { id: 'template', label: '🎨 封面版式' },
-                    { id: 'text', label: '✍️ 标题排版' },
-                    { id: 'depth', label: '👤 3D穿插/描边' }
+                    { id: 'template', label: '🎨 版式' },
+                    { id: 'text', label: '✍️ 标题' },
+                    { id: 'depth', label: '🧩 3D抠图' },
+                    { id: 'ai-poster', label: '✨ AI大刊' }
                   ].map((st) => (
                     <button
                       key={st.id}
@@ -4371,7 +4645,7 @@ function App() {
                   </div>
                 )}
 
-                {/* Sub-tab 3: 3D Subject Occlusion & Hand-drawn Outline / Doodle */}
+                {/* Sub-tab 3: 3D Subject Occlusion (Universal Seedream 5.5 Cutout) & Sticker / Outline */}
                 {coverSubTab === 'depth' && (
                   <div className="h5-subtab-content">
                     {/* 3D Subject Occlusion Card */}
@@ -4379,10 +4653,10 @@ function App() {
                       <div className="h5-toggle-row">
                         <div className="h5-toggle-info">
                           <div className="h5-toggle-title">
-                            <span>👤 画面主人公遮挡大字</span>
+                            <span>🧩 万物主体遮挡大字</span>
                             <span className="h5-mini-badge indigo">3D穿插</span>
                           </div>
-                          <p>超大标题位于人物身后，营造杂志大刊空间穿插层次感</p>
+                          <p>支持人像、宠物、咖啡美食与地标建筑，大标题穿插在主体身后</p>
                         </div>
                         <button
                           type="button"
@@ -4400,20 +4674,133 @@ function App() {
                         </button>
                       </div>
 
-                      {subjectOcclusion && !outlineMasks[coverImageIdx] && (
-                        <div className="h5-occlusion-hint">
-                          <span>{isDetectingOutline ? '⏳ 正在提取高精度人像蒙版...' : '💡 需识别人像主体以开启 3D 遮挡效果'}</span>
-                          {!isDetectingOutline && (
-                            <button
-                              type="button"
-                              onClick={() => handleDetectSubjectOutline(coverImageIdx)}
-                            >
-                              立即识别
-                            </button>
+                      <div className="studio-stack-sm" style={{ paddingTop: '4px' }}>
+                        <input
+                          type="text"
+                          className="h5-input"
+                          value={cutoutSubjectHint}
+                          onChange={(e) => setCutoutSubjectHint(e.target.value)}
+                          placeholder="选填主体名（如：橘猫、冰拿铁、白色SUV；留空自动识别主角）"
+                        />
+                        <div className="studio-cutout-row">
+                          <button
+                            type="button"
+                            className="h5-ai-mini-btn"
+                            disabled={isGeneratingCutout}
+                            onClick={() => handleUniversalCutout(coverImageIdx, cutoutSubjectHint)}
+                          >
+                            {isGeneratingCutout ? '⏳ 5.5 万物抠图中...' : '🧩 AI 万物高精度抠图 (5.5)'}
+                          </button>
+                          <button
+                            type="button"
+                            className="h5-doodle-sub"
+                            disabled={isDetectingOutline}
+                            onClick={() => handleDetectSubjectOutline(coverImageIdx)}
+                          >
+                            {isDetectingOutline ? '⏳ 人像识别中...' : '⚡ 极速人像识别'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Seedream 5.5 Native RGBA Transparent Sticker Card */}
+                    {(() => {
+                      const coverTarget = uploadedImages[coverImageIdx] || uploadedImages[activeIdx];
+                      const activeStickerObj = coverTarget ? generatedStickers[coverTarget.id] : null;
+                      return (
+                        <div className={`h5-feature-toggle-card ${coverStickerEnabled && activeStickerObj ? 'active-indigo' : ''}`}>
+                          <div className="h5-toggle-row">
+                            <div className="h5-toggle-info">
+                              <div className="h5-toggle-title">
+                                <span>🎨 透明底主体贴纸</span>
+                                <span className="h5-mini-badge indigo">原生RGBA</span>
+                              </div>
+                              <p>直接生成透明底 PNG 手账/3D Q版贴纸，可贴到封面或单独导出</p>
+                            </div>
+                            {activeStickerObj && (
+                              <button
+                                type="button"
+                                className={`h5-switch-pill ${coverStickerEnabled ? 'on' : 'off'}`}
+                                onClick={() => setCoverStickerEnabled(!coverStickerEnabled)}
+                              >
+                                <span className="switch-dot" />
+                                <span>{coverStickerEnabled ? '已贴封面' : '未贴封面'}</span>
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="h5-pill-group">
+                            {[
+                              { id: 'white-border', label: '🏷️ 白边手账' },
+                              { id: '3d-chibi', label: '🧸 3D Q版' },
+                              { id: 'hand-drawn', label: '✏️ 插画贴纸' }
+                            ].map((st) => (
+                              <button
+                                key={st.id}
+                                type="button"
+                                className={`h5-choice-pill ${stickerStyle === st.id ? 'active' : ''}`}
+                                onClick={() => setStickerStyle(st.id)}
+                              >
+                                {st.label}
+                              </button>
+                            ))}
+                          </div>
+
+                          <button
+                            type="button"
+                            className="h5-ai-mini-btn"
+                            style={{ width: '100%', padding: '7px 10px' }}
+                            disabled={isLoading}
+                            onClick={() => handleGenerateSticker(coverImageIdx, stickerStyle)}
+                          >
+                            ✨ 一键生成透明底主体贴纸
+                          </button>
+
+                          {activeStickerObj && (
+                            <div className="studio-sticker-preview-row">
+                              <div className="studio-checker-thumb">
+                                <img src={activeStickerObj.dataUrl} alt="透明贴纸预览" />
+                              </div>
+                              <div className="studio-sticker-controls">
+                                <div className="h5-pill-group">
+                                  {[
+                                    { id: 'tl', label: '左上' },
+                                    { id: 'tr', label: '右上' },
+                                    { id: 'bl', label: '左下' },
+                                    { id: 'br', label: '右下' }
+                                  ].map((pos) => (
+                                    <button
+                                      key={pos.id}
+                                      type="button"
+                                      className={`h5-choice-pill ${coverStickerPos === pos.id ? 'active' : ''}`}
+                                      onClick={() => setCoverStickerPos(pos.id)}
+                                    >
+                                      {pos.label}
+                                    </button>
+                                  ))}
+                                </div>
+                                <div className="studio-cutout-row">
+                                  <button
+                                    type="button"
+                                    className="h5-doodle-sub"
+                                    style={{ flex: 1 }}
+                                    onClick={() =>
+                                      handleSaveOrDownloadImage(
+                                        activeStickerObj.dataUrl,
+                                        `xhs-sticker-${Date.now()}.png`,
+                                        '透明底主体贴纸 (PNG)'
+                                      )
+                                    }
+                                  >
+                                    📥 保存透明 PNG 贴纸
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
                           )}
                         </div>
-                      )}
-                    </div>
+                      );
+                    })()}
 
                     {/* Subject Outline & Doodle Card */}
                     <div className={`h5-feature-toggle-card ${outlineEnabled ? 'active-emerald' : ''}`}>
@@ -4528,17 +4915,49 @@ function App() {
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  className="h5-primary-action-btn"
-                  style={{ marginTop: '0.75rem' }}
-                  onClick={() => {
-                    setActivePreviewTab('cover');
-                    downloadCoverImage();
-                  }}
-                >
-                  📥 立即导出高清封面标题图
-                </button>
+                {/* Sub-tab 4: Seedream 5.5 Native AI Magazine Poster */}
+                {coverSubTab === 'ai-poster' && (
+                  <AiPosterPanel
+                    activeImage={uploadedImages[coverImageIdx] || activeImage}
+                    apiBase={API_BASE}
+                    coverTag={coverTag}
+                    coverTitle={coverTitle}
+                    coverSubtitle={coverSubtitle}
+                    onChangeTag={setCoverTag}
+                    onChangeTitle={setCoverTitle}
+                    onChangeSubtitle={setCoverSubtitle}
+                    aiPosterUri={aiPosterUri}
+                    onSetAiPosterUri={(uri) => {
+                      setAiPosterUri(uri);
+                      setActivePreviewTab('cover');
+                    }}
+                    onDownloadAiPoster={downloadCoverImage}
+                    onStartLoading={(label) => {
+                      setIsLoading(true);
+                      setAiOperationName(label || 'Seedream 5.5 正在渲染封面');
+                    }}
+                    onStopLoading={() => {
+                      setIsLoading(false);
+                      setAiOperationName('');
+                    }}
+                    onError={setErrorMsg}
+                    onToast={showToast}
+                  />
+                )}
+
+                {coverSubTab !== 'ai-poster' && (
+                  <button
+                    type="button"
+                    className="h5-primary-action-btn"
+                    style={{ marginTop: '0.75rem' }}
+                    onClick={() => {
+                      setActivePreviewTab('cover');
+                      downloadCoverImage();
+                    }}
+                  >
+                    📥 立即导出高清封面标题图
+                  </button>
+                )}
               </div>
             )}
 

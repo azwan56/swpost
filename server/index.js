@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import crypto from 'crypto';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -109,12 +110,13 @@ function calculateSeedreamSize(width, height) {
 }
 
 // Helper: Fetch remote image URL and convert to Base64
-async function convertUrlToBase64(imageUrl) {
+async function convertUrlToBase64(imageUrl, fallbackMime = 'image/jpeg') {
   const response = await fetch(imageUrl);
   if (!response.ok) throw new Error(`Failed to fetch output image: ${response.status}`);
   const arrayBuffer = await response.arrayBuffer();
   const buffer = Buffer.from(arrayBuffer);
-  const mimeType = response.headers.get('content-type') || 'image/jpeg';
+  const rawType = response.headers.get('content-type') || '';
+  const mimeType = rawType.startsWith('image/') ? rawType : fallbackMime;
   return `data:${mimeType};base64,${buffer.toString('base64')}`;
 }
 
@@ -252,7 +254,14 @@ async function copyAndModifyExif(originalBase64, styledBase64, styleName, modelN
       'remove_clutter': 'AI Clutter Removal',
       'remove_mask': 'AI Brush Erase',
       'blur_background': 'AI Background Bokeh',
-      'blur_foreground': 'AI Foreground Blur'
+      'blur_foreground': 'AI Foreground Blur',
+      'custom_edit': 'AI Magic Prompt Edit',
+      'relight': 'AI Magic Relighting',
+      'rescue': 'AI Photo Rescue',
+      'ai_poster': 'AI Magazine Poster',
+      'tone_sync': 'AI Set Tone Sync',
+      'collage': 'AI Multi-Photo Collage',
+      'scene_fusion': 'AI Scene Fusion'
     };
     const styleLabelEn = styleLabelMap[styleName] || 'Oriental Art';
 
@@ -385,57 +394,100 @@ async function reverseGeocodeLocation(lat, lon) {
   }
 }
 
-// Helper: Analyze image content, text, people, and atmosphere using Qwen-VL-Plus
+// In-memory LRU cache & downscaler for Qwen-VL image analysis (cuts Vision Tokens by ~65-80%)
+const VL_ANALYSIS_CACHE = new Map();
+const VL_CACHE_MAX_ITEMS = 128;
+const VL_CACHE_TTL_MS = 6 * 3600 * 1000;
+
+async function prepareVisionDataUri(imageBase64, maxSide = 768) {
+  const rawB64 = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
+  try {
+    const inputBuf = Buffer.from(rawB64, 'base64');
+    const resizedBuf = await sharp(inputBuf)
+      .rotate()
+      .resize({ width: maxSide, height: maxSide, fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 75, mozjpeg: true })
+      .toBuffer();
+    return `data:image/jpeg;base64,${resizedBuf.toString('base64')}`;
+  } catch (err) {
+    console.warn('[VL Resize] Fallback to original image:', err.message);
+    return imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`;
+  }
+}
+
+// Helper: Analyze image content, text, people, and atmosphere using Qwen-VL (Flash-first + downscaled + cached)
 async function analyzeImageMultimodal(imageBase64, apiKey) {
   if (!imageBase64 || !apiKey) return null;
   try {
-    const dataUri = imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`;
-    
-    // Add a 6-second timeout using AbortController to prevent hanging
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 6000);
-
-    const response = await fetch('https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model: 'qwen-vl-plus',
-        messages: [
-          {
-            role: 'user',
-            content: [
-              {
-                type: 'text',
-                text: '请仔细观察这张图片，提取以下信息用于撰写小红书探店/生活文案：\n1. 重点识别画面中的任何文字（门头招牌、店名logo、菜单品名、包装纸袋或路牌，请准确列出识别到的店名或品牌字样）\n2. 画面中呈现的具体菜品、饮品、甜品或商品特色与摆盘细节\n3. 店铺/餐厅的装潢风格与环境氛围（如复古法式、日式原木、工业风、庭院露营、市井老店等）\n4. 画面中的人物神态动作（如有）以及整体营造的情感氛围与打卡亮点。\n请直接用150字以内概括输出，不要输出任何解释性引言。'
-              },
-              {
-                type: 'image_url',
-                image_url: {
-                  url: dataUri
-                }
-              }
-            ]
-          }
-        ]
-      }),
-      signal: controller.signal
-    });
-
-    clearTimeout(timeoutId);
-
-    if (!response.ok) {
-      const errText = await response.text();
-      console.warn('[VL Analysis] Failed to analyze image:', response.status, errText);
-      return null;
+    const imgHash = crypto.createHash('sha256').update(imageBase64).digest('hex').slice(0, 24);
+    const cached = VL_ANALYSIS_CACHE.get(imgHash);
+    if (cached && (Date.now() - cached.ts) < VL_CACHE_TTL_MS) {
+      return cached.desc;
     }
 
-    const resData = await response.json();
-    const description = resData.choices?.[0]?.message?.content?.trim();
-    console.log('[VL Analysis] Image analysis results:', description);
-    return description;
+    const dataUri = await prepareVisionDataUri(imageBase64, 768);
+    const primaryVlModel = (process.env.DASHSCOPE_VL_MODEL || 'qwen-vl-flash').trim();
+    const modelsToTry = primaryVlModel === 'qwen-vl-plus' ? ['qwen-vl-plus'] : [primaryVlModel, 'qwen-vl-plus'];
+
+    for (const modelName of modelsToTry) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 6000);
+      try {
+        const response = await fetch('https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${apiKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            model: modelName,
+            max_tokens: 240,
+            enable_thinking: false,
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  {
+                    type: 'text',
+                    text: '观察此图用于写小红书文案，120字内直接概括（无引言）：1)可见店名/招牌/品牌文字 2)主体菜品/物品与细节 3)环境风格氛围 4)人物状态与亮点。'
+                  },
+                  {
+                    type: 'image_url',
+                    image_url: {
+                      url: dataUri
+                    }
+                  }
+                ]
+              }
+            ]
+          }),
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+          const errText = await response.text();
+          console.warn(`[VL Analysis] ${modelName} failed:`, response.status, errText);
+          continue;
+        }
+
+        const resData = await response.json();
+        const description = resData.choices?.[0]?.message?.content?.trim();
+        if (description) {
+          if (VL_ANALYSIS_CACHE.size >= VL_CACHE_MAX_ITEMS) {
+            const firstKey = VL_ANALYSIS_CACHE.keys().next().value;
+            VL_ANALYSIS_CACHE.delete(firstKey);
+          }
+          VL_ANALYSIS_CACHE.set(imgHash, { ts: Date.now(), desc: description });
+          console.log(`[VL Analysis] (${modelName}) Image analysis results:`, description);
+          return description;
+        }
+      } catch (innerErr) {
+        clearTimeout(timeoutId);
+        console.warn(`[VL Analysis] ${modelName} error:`, innerErr.message);
+      }
+    }
+    return null;
   } catch (err) {
     console.warn('[VL Analysis] Qwen-VL error:', err.message);
     return null;
@@ -1077,7 +1129,7 @@ function decodeBase64ToBuffer(base64Str) {
 }
 
 // Helper: Call Volcano Ark Doubao Seedream image generation/editing with active model fallback
-async function callSeedreamImageEdit(volcApiKey, { prompt, images, size }) {
+async function callSeedreamImageEdit(volcApiKey, { prompt, images, size, background = null, outputFormat = null }) {
   const envModel = process.env.VOLC_IMAGE_MODEL;
   const defaultModels = [
     'doubao-seedream-5-5-261028',
@@ -1093,6 +1145,8 @@ async function callSeedreamImageEdit(volcApiKey, { prompt, images, size }) {
   for (const model of candidateModels) {
     try {
       const payload = { model, prompt, image: images, size, n: 1, watermark: false };
+      if (background) payload.background = background;
+      if (outputFormat) payload.output_format = outputFormat;
       const response = await fetch('https://ark.cn-beijing.volces.com/api/v3/images/generations', {
         method: 'POST',
         headers: {
@@ -1122,7 +1176,8 @@ async function callSeedreamImageEdit(volcApiKey, { prompt, images, size }) {
       if (!resultUrl) {
         throw new Error(`Seedream (${model}) returned OK without image URL`);
       }
-      const base64 = await convertUrlToBase64(resultUrl);
+      const fallbackMime = outputFormat === 'png' ? 'image/png' : 'image/jpeg';
+      const base64 = await convertUrlToBase64(resultUrl, fallbackMime);
       return { base64, model };
     } catch (err) {
       lastError = err;
@@ -1247,40 +1302,48 @@ category 只能从以下选项中选一：路人、杂物、线条、文字、�
       }
     }
 
-    // 2. Fallback: DashScope Qwen-VL-Plus
+    // 2. Fallback: DashScope Qwen-VL (downscaled + Flash-first + bounded max_tokens)
     if (!rawText && dashscopeApiKey) {
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 15000);
-        const vlRes = await fetch('https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${dashscopeApiKey}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            model: 'qwen-vl-plus',
-            messages: [
-              {
-                role: 'user',
-                content: [
-                  { type: 'text', text: detectPrompt },
-                  { type: 'image_url', image_url: { url: dataUri } }
-                ]
-              }
-            ]
-          }),
-          signal: controller.signal
-        });
-        clearTimeout(timeoutId);
-        if (vlRes.ok) {
-          const vlData = await vlRes.json();
-          rawText = vlData.choices?.[0]?.message?.content?.trim() || null;
-        } else {
-          console.warn('[DetectClutter] Qwen-VL failed:', vlRes.status, await vlRes.text());
+      const compactUri = await prepareVisionDataUri(image, 768);
+      const primaryVlModel = (process.env.DASHSCOPE_VL_MODEL || 'qwen-vl-flash').trim();
+      const vlFallbackModels = primaryVlModel === 'qwen-vl-plus' ? ['qwen-vl-plus'] : [primaryVlModel, 'qwen-vl-plus'];
+      for (const vlModel of vlFallbackModels) {
+        if (rawText) break;
+        try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 15000);
+          const vlRes = await fetch('https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${dashscopeApiKey}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              model: vlModel,
+              max_tokens: 320,
+              enable_thinking: false,
+              messages: [
+                {
+                  role: 'user',
+                  content: [
+                    { type: 'text', text: detectPrompt },
+                    { type: 'image_url', image_url: { url: compactUri } }
+                  ]
+                }
+              ]
+            }),
+            signal: controller.signal
+          });
+          clearTimeout(timeoutId);
+          if (vlRes.ok) {
+            const vlData = await vlRes.json();
+            rawText = vlData.choices?.[0]?.message?.content?.trim() || null;
+          } else {
+            console.warn(`[DetectClutter] ${vlModel} failed:`, vlRes.status, await vlRes.text());
+          }
+        } catch (err) {
+          console.warn(`[DetectClutter] ${vlModel} error:`, err.message);
         }
-      } catch (err) {
-        console.warn('[DetectClutter] Qwen-VL error:', err.message);
       }
     }
 
@@ -1330,6 +1393,7 @@ app.post('/api/ai/edit-image', async (req, res) => {
       anchor = 'center',
       zoomOut = 1.0,
       prompt = '',
+      preset = '',
       items = [],
       mask = '',
       intensity = 'medium',
@@ -1339,7 +1403,16 @@ app.post('/api/ai/edit-image', async (req, res) => {
     if (!image) {
       return res.status(400).json({ error: '缺少待编辑的图片数据。' });
     }
-    const validModes = ['outpaint', 'remove_clutter', 'remove_mask', 'blur_background', 'blur_foreground'];
+    const validModes = [
+      'outpaint',
+      'remove_clutter',
+      'remove_mask',
+      'blur_background',
+      'blur_foreground',
+      'custom_edit',
+      'relight',
+      'rescue'
+    ];
     if (!validModes.includes(mode)) {
       return res.status(400).json({ error: `不支持的修图模式: ${mode}` });
     }
@@ -1765,6 +1838,71 @@ app.post('/api/ai/edit-image', async (req, res) => {
           throw dsErr;
         }
       }
+    } else if (mode === 'custom_edit' || mode === 'relight' || mode === 'rescue') {
+      const size = calculateSeedreamSize(origW, origH);
+      let editPrompt = '';
+
+      if (mode === 'custom_edit') {
+        if (!prompt || !prompt.trim()) {
+          return res.status(400).json({ error: '请输入你想修改的内容描述。' });
+        }
+        editPrompt = `像素级精准单轮图像编辑：严格且仅按照以下要求对原图进行修改——【${prompt.trim()}】。极其重要：除了上述明确要求修改的局部区域或光影属性之外，画面中未涉及的其他主体、人物五官神态、背景结构、构图比例与原有色彩必须保持 100% 像素级稳定不变，自然真实，禁止整图重绘或改变人物长相。`;
+      } else if (mode === 'relight') {
+        const relightPresets = {
+          sunset: '将整张照片的光影与天空氛围改造为黄金时刻日落橘子海暖调氛围：温暖金色夕阳逆光勾勒主体轮廓发丝光，天空染上柔和橘粉晚霞渐变，地面与物体表面同步呈现真实的暖金夕阳光影与长投影',
+          window: '为画面注入优雅的法式午后窗边光影：柔和温暖的斜射自然日光透过窗棂洒落在主体与场景上，留下斑驳柔和的亮暗光斑与细腻高光，整体色调通透温润高级',
+          'neon-rain': '将画面氛围转为雨夜都市霓虹大片感：冷蓝暗夜底色叠加赛博霓虹青红反光与柔和雨夜湿润地面倒影，保留清晰主体轮廓光，电影感极强',
+          snow: '将场景氛围改造为冬日清冷初雪意境：柔和漫射冷调天光，空气中点缀轻微飘落细雪与干净清冷胶片色调，主体保持温暖通透不发灰',
+          sunny: '将灰暗阴天改造为晴朗通透的夏日阳光天气：清澈湛蓝天空与干净立体阳光明暗对比，物体色彩饱满明快，地面增加自然晴天阳光阴影'
+        };
+        const presetText = relightPresets[preset] || relightPresets.sunset;
+        const extra = prompt && prompt.trim() ? `，额外光影参考：${prompt.trim()}` : '';
+        editPrompt = `摄影级魔法重打光与氛围改造：${presetText}${extra}。严格要求：原图中的人物五官、姿态、服装款式、核心物体轮廓与构图位置必须 100% 保持原样不变，仅改变环境光影、天空色调与真实光影反射。`;
+      } else {
+        const rescuePresets = {
+          'anti-glare': '专业摄影去玻璃反光与去炫光修复：彻底消除画面中的玻璃反光、白雾炫光、镜面重影与杂散光斑，清晰还原玻璃后方原本的物体细节、纹理与真实对比度，保持原有构图与色彩不变',
+          'night-denoise': '专业夜景照片画质重建与降噪：去除暗光高感彩噪与手机涂抹感，真实恢复建筑、衣物与人物面部的细腻纹理，柔和压制过曝招牌高光并提亮暗部层次，保持夜景真实氛围与不过度锐化',
+          perspective: '摄影建筑几何畸变与广角拉伸校正：扶正歪斜的建筑物垂直线条与水平地平线，修正边缘广角透视拉伸畸变并自然补齐边缘缺角，保持主体建筑与人物比例真实协调',
+          'portrait-glow': '高级自然人像皮肤质感与气色精修：去除面部多余油光与杂乱发丝，均匀通透肤色并保留真实皮肤毛孔质感（严禁塑料假面磨皮），轻微提亮眼神光，保持五官特征 100% 原样'
+        };
+        const rescueText = rescuePresets[preset] || rescuePresets['anti-glare'];
+        const extra = prompt && prompt.trim() ? `，补充要求：${prompt.trim()}` : '';
+        editPrompt = `专业废片抢救与画质重建：${rescueText}${extra}。严格要求：保持原图所有主体内容、五官特征、文字标志与构图位置完全一致，呈现真实自然的相机直出质感。`;
+      }
+
+      if (volcApiKey) {
+        try {
+          console.log(`[EditImage:${mode}] Seedream preset=${preset || 'custom'}`);
+          const resObj = await callSeedreamImageEdit(volcApiKey, {
+            prompt: editPrompt,
+            images: [imageDataUri],
+            size
+          });
+          resultBase64 = resObj.base64;
+          usedModel = resObj.model;
+        } catch (err) {
+          volcError = err;
+          console.warn(`[EditImage:${mode}] Seedream failed:`, err.message);
+          if (!dashscopeApiKey) throw err;
+        }
+      }
+
+      if (!resultBase64 && dashscopeApiKey) {
+        try {
+          resultBase64 = await callDashScopeImageEdit(
+            dashscopeApiKey,
+            { function: 'description_edit', base_image_url: imageDataUri, prompt: editPrompt },
+            { n: 1 },
+            35
+          );
+          usedModel = 'dashscope-wanx-edit';
+        } catch (dsErr) {
+          if (volcError && /HTTP 401|InvalidApiKey/i.test(dsErr.message)) {
+            throw volcError;
+          }
+          throw dsErr;
+        }
+      }
     }
 
     if (!resultBase64) {
@@ -1785,6 +1923,243 @@ app.post('/api/ai/edit-image', async (req, res) => {
   } catch (err) {
     console.error('[EditImage] ❌ Error:', err);
     res.status(500).json({ error: `AI 修图失败: ${err.message}` });
+  }
+});
+
+// Seedream 5.5 Native RGBA Transparent Cutout & Sticker Generator
+app.post('/api/ai/cutout', async (req, res) => {
+  try {
+    const {
+      image,
+      width,
+      height,
+      mode = 'subject_mask',
+      subjectHint = '',
+      stickerStyle = 'white-border'
+    } = req.body || {};
+
+    if (!image) {
+      return res.status(400).json({ error: '缺少待抠图的图片数据。' });
+    }
+    const volcApiKey = process.env.VOLC_API_KEY;
+    if (!volcApiKey) {
+      return res.status(500).json({ error: '服务器未配置 VOLC_API_KEY，无法调用透明抠图。' });
+    }
+
+    const imageDataUri = ensureDataUri(image);
+    const origRawBuf = decodeBase64ToBuffer(image);
+    const origMeta = await sharp(origRawBuf).metadata();
+    const origW = parseInt(width, 10) || origMeta.width || 1024;
+    const origH = parseInt(height, 10) || origMeta.height || 1024;
+
+    const hint = subjectHint && subjectHint.trim() ? `【${subjectHint.trim()}】` : '画面中最核心的前景主体（人物、宠物、美食饮品、商品或主建筑）';
+    let size = calculateSeedreamSize(origW, origH);
+    let cutoutPrompt = '';
+
+    if (mode === 'sticker') {
+      size = '2048x2048';
+      const styleMap = {
+        'white-border': '将提取出的主体制作成潮酷手账模切贴纸效果：主体外围包裹一圈均匀干净的纯白色手账贴纸白边与极其柔和的微立体阴影，主体保持真实照片质感',
+        '3d-chibi': '将提取出的主体重绘为软萌可爱的 3D Q 版潮玩盲盒质感模切贴纸，圆润反光粘土漆面，外围包裹干净均匀的纯白贴纸描边',
+        'hand-drawn': '将提取出的主体转化为精致温暖的日系插画风手账贴纸，细腻水彩笔触搭配一圈干净的纯白手账贴纸白边'
+      };
+      const stickerDesc = styleMap[stickerStyle] || styleMap['white-border'];
+      cutoutPrompt = `提取图中的${hint}，${stickerDesc}，贴纸居中完整展示，贴纸以外的其余区域必须为 100% 完全透明背景（Alpha=0），边缘干净利落无杂点。`;
+    } else {
+      cutoutPrompt = `高精度语义抠图提取：精准抠出图中的${hint}，彻底移除其余所有背景环境使其变为 100% 完全透明背景（Alpha=0）。极其重要：被抠出主体在画布中的像素位置、大小比例、轮廓朝向、五官与细节必须与原图保持 100% 严格对齐不移动不变形，保留发丝与透明物体的细腻边缘过渡。`;
+    }
+
+    console.log(`[Cutout] mode=${mode}, size=${size}, hint=${subjectHint || 'auto'}`);
+    const resObj = await callSeedreamImageEdit(volcApiKey, {
+      prompt: cutoutPrompt,
+      images: [imageDataUri],
+      size,
+      background: 'transparent',
+      outputFormat: 'png'
+    });
+
+    const outBuf = decodeBase64ToBuffer(resObj.base64);
+    const outMeta = await sharp(outBuf).metadata();
+
+    res.json({
+      image: resObj.base64,
+      width: outMeta.width || origW,
+      height: outMeta.height || origH,
+      hasAlpha: Boolean(outMeta.hasAlpha),
+      model: resObj.model,
+      mode
+    });
+  } catch (err) {
+    console.error('[Cutout] ❌ Error:', err);
+    res.status(500).json({ error: `透明抠图失败: ${err.message}` });
+  }
+});
+
+// Seedream 5.5 Native Typography Magazine Poster / Guide Card Generator
+app.post('/api/ai/generate-poster', async (req, res) => {
+  try {
+    const {
+      image,
+      width,
+      height,
+      posterStyle = 'vogue-mag',
+      tag = '',
+      title = '',
+      subtitle = '',
+      extraNotes = '',
+      exifText = '',
+      targetAspect = 'original'
+    } = req.body || {};
+
+    if (!image) {
+      return res.status(400).json({ error: '缺少待制作封面的图片数据。' });
+    }
+    if (!title || !title.trim()) {
+      return res.status(400).json({ error: '请填写封面主标题。' });
+    }
+
+    const volcApiKey = process.env.VOLC_API_KEY;
+    if (!volcApiKey) {
+      return res.status(500).json({ error: '服务器未配置 VOLC_API_KEY。' });
+    }
+
+    const imageDataUri = ensureDataUri(image);
+    const origRawBuf = decodeBase64ToBuffer(image);
+    const origMeta = await sharp(origRawBuf).metadata();
+    const origW = parseInt(width, 10) || origMeta.width || 1024;
+    const origH = parseInt(height, 10) || origMeta.height || 1024;
+
+    let size = calculateSeedreamSize(origW, origH);
+    if (targetAspect && targetAspect !== 'original') {
+      const parts = String(targetAspect).split(':').map(Number);
+      if (parts[0] > 0 && parts[1] > 0) {
+        size = calculateSeedreamSize((parts[0] / parts[1]) * 1000, 1000);
+      }
+    }
+
+    const styleGuides = {
+      'vogue-mag': '高端时尚大刊（VOGUE / Kinfolk 杂志封面风格）：利用画面留白布置大号极简黑体或衬线中文主标题，主标题可自然穿插于人物或主体建筑后方营造 3D 景深，搭配顶部细线刊头标签与角落精致小字导读，高级呼吸感留白，不遮挡人物面部',
+      'store-card': '小红书爆款探店/打卡攻略信息卡风格：保持实拍画面清晰诱人，在画面合适留白处设计高颜值半透明磨砂胶囊标签、精简指引小箭头与清晰工整的中文卡片小字排版，层次分明极易种草点击',
+      'cinema-3d': '电影级立体光影文字大片风格：采用充满张力的电影感立体金属或霓虹质感大字排版，文字与画面中的阳光阴影、景深虚化自然融合，极具视觉冲击力与故事感',
+      'scrapbook-guide': '日系手账拼贴攻略页风格：融入撕边纸胶带、手写体笔记标注、高亮荧光笔下划线与可爱小标签贴纸，在真实照片上做出极具生活感与人情味的小红书高赞攻略封面'
+    };
+
+    const styleDesc = styleGuides[posterStyle] || styleGuides['vogue-mag'];
+    const textLines = [
+      tag && tag.trim() ? `- 顶部角标/栏目签（准确渲染汉字，勿改字）："${tag.trim()}"` : '',
+      `- 核心主标题大字（最醒目视觉焦点，准确渲染汉字，勿错别字）："${title.trim()}"`,
+      subtitle && subtitle.trim() ? `- 副标题说明（清晰可读中等字号）："${subtitle.trim()}"` : '',
+      extraNotes && extraNotes.trim() ? `- 攻略小字标注/细节标签（清晰工整小字）："${extraNotes.trim()}"` : '',
+      exifText && exifText.trim() ? `- 角落极简胶片风拍摄印记小字："${exifText.trim()}"` : ''
+    ].filter(Boolean).join('\n');
+
+    const posterPrompt = `小红书高颜值原生文字大片封面设计：以参考实拍照片为底图（保持照片主体人物、面容、美食、建筑与整体美感高度忠实不扭曲，如目标画幅与原图不同则自然无缝延展边缘），进行【${styleDesc}】视觉排版设计。
+请在画面中准确、工整、无错别字地直接渲染以下中文文案文字：
+${textLines}
+排版要求：文字层级清晰、中文字形端正美观无乱码变形、与画面光影色温和谐统一、重要文字避开人脸与核心主体重点部位。`;
+
+    console.log(`[GeneratePoster] style=${posterStyle}, size=${size}, title=${title.trim()}`);
+    const resObj = await callSeedreamImageEdit(volcApiKey, {
+      prompt: posterPrompt,
+      images: [imageDataUri],
+      size
+    });
+
+    const finalBase64 = await copyAndModifyExif(image, resObj.base64, 'ai_poster', resObj.model);
+    const outBuf = decodeBase64ToBuffer(finalBase64);
+    const outMeta = await sharp(outBuf).metadata();
+
+    res.json({
+      image: finalBase64,
+      width: outMeta.width || origW,
+      height: outMeta.height || origH,
+      model: resObj.model,
+      posterStyle
+    });
+  } catch (err) {
+    console.error('[GeneratePoster] ❌ Error:', err);
+    res.status(500).json({ error: `AI 大刊封面直出失败: ${err.message}` });
+  }
+});
+
+// Seedream 5.5 Multi-Image Synergy (Tone Sync, Creative Collage, Scene Fusion)
+app.post('/api/ai/multi-image', async (req, res) => {
+  try {
+    const {
+      images = [],
+      mode = 'collage',
+      layout = 'polaroid-desk',
+      targetAspect = '3:4',
+      prompt = '',
+      width,
+      height
+    } = req.body || {};
+
+    if (!Array.isArray(images) || images.length < 2) {
+      return res.status(400).json({ error: '多图联动至少需要 2 张照片。' });
+    }
+
+    const volcApiKey = process.env.VOLC_API_KEY;
+    if (!volcApiKey) {
+      return res.status(500).json({ error: '服务器未配置 VOLC_API_KEY。' });
+    }
+
+    const cappedUris = images.slice(0, 4).map(ensureDataUri);
+    const firstBuf = decodeBase64ToBuffer(cappedUris[0]);
+    const firstMeta = await sharp(firstBuf).metadata();
+    const baseW = parseInt(width, 10) || firstMeta.width || 1024;
+    const baseH = parseInt(height, 10) || firstMeta.height || 1024;
+
+    let size = calculateSeedreamSize(baseW, baseH);
+    const parts = String(targetAspect).split(':').map(Number);
+    const rw = parts[0] > 0 ? parts[0] : 3;
+    const rh = parts[1] > 0 ? parts[1] : 4;
+    if (mode === 'collage') {
+      size = calculateSeedreamSize((rw / rh) * 1000, 1000);
+    }
+
+    const extraHint = prompt && prompt.trim() ? `。补充要求：${prompt.trim()}` : '';
+    let multiPrompt = '';
+
+    if (mode === 'tone_sync') {
+      multiPrompt = `套图色调与氛围统一调色：请将第 1 张照片的整体色彩风格、冷暖色温、光影对比度、高光柔和度与胶片颗粒空气感，精准对齐到第 2 张参考照片的视觉色调。严格要求：第 1 张照片中的人物面容、物体、文字招牌、动作与构图细节必须 100% 保持原样不变，仅对齐第 2 张参考图的调色氛围，使两张图宛如同一组大片${extraHint}。`;
+    } else if (mode === 'scene_fusion') {
+      const secondBuf = decodeBase64ToBuffer(cappedUris[1]);
+      const secondMeta = await sharp(secondBuf).metadata();
+      size = calculateSeedreamSize(secondMeta.width || baseW, secondMeta.height || baseH);
+      multiPrompt = `跨图人景无缝融合摄影大片：提取第 1 张照片中的核心主角（保持其五官长相、发型、神态、姿势及服装穿搭 100% 忠实不变），将主角自然真实地置入第 2 张照片的场景环境中。根据第 2 张场景的光源方向、色温、地面材质与景深虚化，为主角匹配完全真实的轮廓光、地面投影与空气透视感，输出一张浑然一体的真实实拍合影大片${extraHint}。`;
+    } else {
+      const layoutMap = {
+        'polaroid-desk': `制作一张高级感拍立得桌面散落拼贴大片（${rw}:${rh}画幅）：将提供的 ${cappedUris.length} 张照片分别装裱成带着真实质感白框的复古拍立得相纸，错落有致地平铺在温暖亚麻布/原木咖啡桌面上，旁侧自然点缀柔和窗光树影与极简纸胶带装饰`,
+        'magazine-spread': `制作一张时尚杂志内页网格跨页排版图（${rw}:${rh}画幅）：将提供的 ${cappedUris.length} 张实拍照片按大小错落的现代摄影大刊不对称网格优雅排版在高级象牙白纸张底面上，留白克制高级，细节质感拉满`,
+        'film-contact': `制作一张暗房 35mm 胶片接触印样（Contact Sheet）艺术排版（${rw}:${rh}画幅）：深邃暗房黑底搭配真实胶片齿孔片条，将提供的 ${cappedUris.length} 张照片按胶片暗房样片序列整齐呈现，带有微弱橘红暗房编号小字与真实银盐胶片质感`,
+        'travel-diary': `制作一张小红书爆款手账风拼贴打卡长图（${rw}:${rh}画幅）：将提供的 ${cappedUris.length} 张照片裁剪拼贴在温暖纸质手账页上，点缀撕边和纸胶带、手绘虚线框与微弱拍立得白边，氛围治愈充满记录感`
+      };
+      const layoutDesc = layoutMap[layout] || layoutMap['polaroid-desk'];
+      multiPrompt = `多图创意视觉拼贴排版：${layoutDesc}。严格要求：必须完整保留并清晰展示全部 ${cappedUris.length} 张输入照片各自的真实主体画面、人物样貌与色彩特征，不得随意删减或篡改原照片内容${extraHint}。`;
+    }
+
+    console.log(`[MultiImage] mode=${mode}, images=${cappedUris.length}, size=${size}`);
+    const resObj = await callSeedreamImageEdit(volcApiKey, {
+      prompt: multiPrompt,
+      images: cappedUris,
+      size
+    });
+
+    const finalBase64 = await copyAndModifyExif(cappedUris[0], resObj.base64, mode, resObj.model);
+    const outBuf = decodeBase64ToBuffer(finalBase64);
+    const outMeta = await sharp(outBuf).metadata();
+
+    res.json({
+      image: finalBase64,
+      width: outMeta.width || baseW,
+      height: outMeta.height || baseH,
+      model: resObj.model,
+      mode
+    });
+  } catch (err) {
+    console.error('[MultiImage] ❌ Error:', err);
+    res.status(500).json({ error: `多图联动生成失败: ${err.message}` });
   }
 });
 

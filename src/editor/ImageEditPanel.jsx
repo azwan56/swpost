@@ -38,6 +38,9 @@ export function ImageEditPanel({
   onError,
   onToast
 }) {
+  // 0. AI Magic Prompt / Relight / Rescue states
+  const [magicPrompt, setMagicPrompt] = useState('');
+
   // 1. Outpaint / Aspect Ratio states
   const [targetAspect, setTargetAspect] = useState('3:4');
   const [outpaintAnchor, setOutpaintAnchor] = useState('center');
@@ -82,6 +85,7 @@ export function ImageEditPanel({
     setBasicParams({ ...BASIC_ADJUST_DEFAULTS });
     setIsBasicDirty(false);
     setIsLocalBokehDirty(false);
+    setMagicPrompt('');
     onSetLivePreview('');
   }, [activeImage?.id]);
 
@@ -507,6 +511,50 @@ export function ImageEditPanel({
     }
   };
 
+  // --- Handlers: AI Magic Prompt / Relight / Rescue ---
+  const handleRunMagicEdit = async ({ mode, preset = '', prompt = '', loadingLabel = 'Seedream 5.5 正在精修', tagLabel = '🪄 AI 魔改' }) => {
+    if (!activeImage) return;
+    if (mode === 'custom_edit' && !prompt.trim()) {
+      onToast('请先输入你想修改的画面内容描述');
+      return;
+    }
+    onError('');
+    onStartLoading(loadingLabel);
+    try {
+      const { dataUrl, width, height } = await preparePayloadImage(activeImage.src, 1500);
+      const res = await fetch(`${apiBase}/api/ai/edit-image`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          image: dataUrl,
+          mode,
+          preset,
+          prompt,
+          width,
+          height
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'AI 精修失败');
+
+      onCommitEdit(activeImage.id, {
+        dataUrl: data.image,
+        width: data.width,
+        height: data.height,
+        label: tagLabel
+      });
+      if (mode === 'custom_edit') {
+        setMagicPrompt('');
+      }
+      onToast(`✨ 已完成：${tagLabel}`);
+    } catch (err) {
+      console.error('[MagicEdit]', err);
+      onError(err.message || 'AI 精修失败，请重试');
+    } finally {
+      onStopLoading();
+    }
+  };
+
   // --- Handlers: Basic Adjustments ---
   const updateBasic = (patch) => {
     setBasicParams((prev) => ({ ...prev, ...patch }));
@@ -583,13 +631,14 @@ export function ImageEditPanel({
         </div>
       </div>
 
-      {/* 4 Sub-tabs */}
+      {/* 5 Sub-tabs */}
       <div className="h5-subtab-bar edit-subtab-bar">
         {[
-          { id: 'expand', label: '📐 智能扩图' },
-          { id: 'erase', label: '🧹 消除杂物' },
-          { id: 'bokeh', label: '📷 AI 虚化' },
-          { id: 'basic', label: '🎛️ 基础精修' }
+          { id: 'magic', label: '🪄 AI魔改' },
+          { id: 'expand', label: '📐 扩图' },
+          { id: 'erase', label: '🧹 消除' },
+          { id: 'bokeh', label: '📷 虚化' },
+          { id: 'basic', label: '🎛️ 精修' }
         ].map((tab) => (
           <button
             key={tab.id}
@@ -606,6 +655,119 @@ export function ImageEditPanel({
           </button>
         ))}
       </div>
+
+      {/* SUBTAB 0: AI MAGIC PROMPT, RELIGHT & PHOTO RESCUE */}
+      {subTab === 'magic' && (
+        <div className="h5-subtab-content edit-stack">
+          <div className="spk-box edit-stack-sm">
+            <div className="edit-brush-header">
+              <span className="spk-label">💬 一句话连续精修（像素级稳定不换脸）</span>
+              <span className="edit-dim-badge">Seedream 5.5</span>
+            </div>
+            <textarea
+              className="h5-textarea"
+              rows={2}
+              value={magicPrompt}
+              onChange={(e) => setMagicPrompt(e.target.value)}
+              placeholder="想改哪里直接说！支持连续多轮微调，例如：把外套换成米白色风衣、桌角加一杯拉花拿铁、微调成自然微笑..."
+            />
+            <div className="edit-preset-chips">
+              {[
+                '把人物外套换成米白色风衣，保持人脸不变',
+                '桌角加上一杯精致的冰美式咖啡',
+                '微调人物表情为自然温柔微笑',
+                '将背景天空换成晴朗通透的蓝天白云'
+              ].map((sample) => (
+                <button
+                  key={sample}
+                  type="button"
+                  className="edit-preset-chip"
+                  onClick={() => setMagicPrompt(sample)}
+                >
+                  + {sample.slice(0, 12)}…
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="h5-primary-action-btn indigo"
+              onClick={() =>
+                handleRunMagicEdit({
+                  mode: 'custom_edit',
+                  prompt: magicPrompt,
+                  loadingLabel: 'Seedream 5.5 正在执行像素级精修',
+                  tagLabel: '💬 一句话精修'
+                })
+              }
+            >
+              ✨ 执行一句话精修
+            </button>
+          </div>
+
+          <div className="spk-box edit-stack-sm">
+            <span className="spk-label">🌤️ 魔法重打光 &amp; 换天气氛围</span>
+            <div className="edit-magic-grid">
+              {[
+                { id: 'sunset', icon: '🌅', name: '日落橘子海', desc: '暖金逆光晚霞' },
+                { id: 'window', icon: '🪟', name: '法式窗光', desc: '午后柔和光斑' },
+                { id: 'neon-rain', icon: '🌃', name: '雨夜霓虹', desc: '电影感倒影光' },
+                { id: 'snow', icon: '❄️', name: '冬日初雪', desc: '清冷漫射雪景' },
+                { id: 'sunny', icon: '☀️', name: '阴天转晴', desc: '通透蓝天阳光' }
+              ].map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="edit-magic-card"
+                  onClick={() =>
+                    handleRunMagicEdit({
+                      mode: 'relight',
+                      preset: p.id,
+                      prompt: magicPrompt,
+                      loadingLabel: `正在重打光 · ${p.name}`,
+                      tagLabel: `${p.icon} ${p.name}`
+                    })
+                  }
+                >
+                  <span className="magic-icon">{p.icon}</span>
+                  <strong>{p.name}</strong>
+                  <span>{p.desc}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="spk-box edit-stack-sm">
+            <span className="spk-label">🛟 废片一键抢救（写实重建）</span>
+            <div className="edit-magic-grid two-col">
+              {[
+                { id: 'anti-glare', icon: '🪟', name: '去玻璃反光', desc: '消除隔窗炫光重影' },
+                { id: 'night-denoise', icon: '🌙', name: '夜景降噪增质', desc: '去涂抹感压高光' },
+                { id: 'perspective', icon: '🏛️', name: '建筑透视扶正', desc: '校正广角畸变倾斜' },
+                { id: 'portrait-glow', icon: '✨', name: '人像自然提气色', desc: '去油光保留真实肌理' }
+              ].map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="edit-magic-card"
+                  onClick={() =>
+                    handleRunMagicEdit({
+                      mode: 'rescue',
+                      preset: p.id,
+                      prompt: magicPrompt,
+                      loadingLabel: `废片抢救 · ${p.name}`,
+                      tagLabel: `${p.icon} ${p.name}`
+                    })
+                  }
+                >
+                  <span className="magic-icon">{p.icon}</span>
+                  <strong>{p.name}</strong>
+                  <span>{p.desc}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* SUBTAB 1: GENERATIVE OUTPAINT & ASPECT TRANSFORM */}
       {subTab === 'expand' && (
