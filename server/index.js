@@ -420,19 +420,18 @@ async function analyzeImageMultimodal(imageBase64, dashscopeApiKey, volcApiKey) 
       return cached.desc;
     }
 
-    const dataUri = await prepareVisionDataUri(imageBase64, 768);
+    const dataUri = await prepareVisionDataUri(imageBase64, 512);
     const vlPrompt = '观察此图用于写小红书文案，120字内直接概括（无引言）：1)可见店名/招牌/品牌文字 2)主体菜品/物品与细节 3)环境风格氛围 4)人物状态与亮点。';
 
     // 1. Primary: Volcano Ark Multimodal Vision
     if (volcApiKey) {
       const volcVisionModels = [
-        'doubao-seed-2-1-pro-260915',
         'doubao-seed-2-1-turbo-260628',
-        'doubao-seed-2-1-lite-260915'
+        'doubao-seed-2-1-pro-260628'
       ];
       for (const modelName of volcVisionModels) {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 15000);
+        const timeoutId = setTimeout(() => controller.abort(), 20000);
         try {
           const response = await fetch('https://ark.cn-beijing.volces.com/api/v3/chat/completions', {
             method: 'POST',
@@ -443,6 +442,7 @@ async function analyzeImageMultimodal(imageBase64, dashscopeApiKey, volcApiKey) 
             body: JSON.stringify({
               model: modelName,
               max_tokens: 260,
+              thinking: { type: 'disabled' },
               messages: [
                 {
                   role: 'user',
