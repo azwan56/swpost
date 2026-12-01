@@ -8,7 +8,6 @@ import { renderSpektraImage } from './spektra/spektraClient.js';
 import './spektra/spektra.css';
 import { ImageEditPanel } from './editor/ImageEditPanel.jsx';
 import './editor/editor.css';
-import { MultiImagePanel } from './studio/MultiImagePanel.jsx';
 import { AiPosterPanel } from './studio/AiPosterPanel.jsx';
 import './studio/studio.css';
 
@@ -346,7 +345,7 @@ function App() {
   };
   
   // AI Copywriting States
-  const [copyStyle, setCopyStyle] = useState('探店'); // '探店', '旅行心情', '自定义'
+  const [copyStyle, setCopyStyle] = useState('探店'); // '探店', '自由定义', '运动'
   const [customCopyStyle, setCustomCopyStyle] = useState('');
   const [copyKeywords, setCopyKeywords] = useState('');
   const [generatedCopyOptions, setGeneratedCopyOptions] = useState([]);
@@ -407,7 +406,7 @@ function App() {
   const [generatedStickers, setGeneratedStickers] = useState({}); // { [imageId]: { dataUrl, style } }
   const [coverStickerEnabled, setCoverStickerEnabled] = useState(false);
   const [coverStickerPos, setCoverStickerPos] = useState('br'); // 'tr' | 'br' | 'tl' | 'bl'
-  const [coverStickerSize, setCoverStickerSize] = useState(0.28);
+  const coverStickerSize = 0.28;
   const [stickerStyle, setStickerStyle] = useState('white-border'); // 'white-border' | '3d-chibi' | 'hand-drawn'
 
   // Refs
@@ -1306,63 +1305,6 @@ function App() {
     });
   };
 
-  // Multi-image synergy helpers
-  const handleApplyToneSyncResult = (targetId, dataUrl) => {
-    const targetIdx = uploadedImages.findIndex((img) => img.id === targetId);
-    setUploadedImages((prev) =>
-      prev.map((img) =>
-        img.id === targetId
-          ? {
-              ...img,
-              styledSrc: dataUrl,
-              activeStyle: 'tone_sync',
-              activeStyleLabel: '🎨 套图色调统一',
-              spektraApplied: false
-            }
-          : img
-      )
-    );
-    if (targetIdx !== -1) {
-      setOutlineMasks((prev) => {
-        if (!prev[targetIdx]) return prev;
-        const next = { ...prev };
-        delete next[targetIdx];
-        return next;
-      });
-    }
-    setActivePreviewTab('styled');
-  };
-
-  const handleAddMultiGeneratedResult = (dataUrl, width, height, label) => {
-    if (uploadedImages.length < 4) {
-      const id = Math.random().toString(36).substring(2, 9);
-      const newItem = {
-        id,
-        file: null,
-        src: dataUrl,
-        styledSrc: null,
-        activeStyle: null,
-        editTag: label,
-        selected: true,
-        width: width || 1200,
-        height: height || 1600,
-        exif: uploadedImages[activeIdx]?.exif || null,
-        isRaw: false,
-        rawData: null
-      };
-      const nextIdx = uploadedImages.length;
-      setUploadedImages((prev) => [...prev, newItem]);
-      setActiveIdx(nextIdx);
-      setCoverImageIdx(nextIdx);
-      setActivePreviewTab('styled');
-    } else {
-      const active = uploadedImages[activeIdx];
-      if (active) {
-        commitImageEdit(active.id, { dataUrl, width, height, label });
-      }
-    }
-  };
-
   // Clear transient edit overlays when switching photo, main tab, or edit sub-tab
   useEffect(() => {
     setEditLivePreviewUri('');
@@ -1851,6 +1793,7 @@ function App() {
         },
         body: JSON.stringify({
           style: selectedStyle,
+          customTopic: customCopyStyle.trim(),
           keywords: copyKeywords,
           images: compressedImagesForCopy,
           exifList: exifDataList,
@@ -1928,7 +1871,7 @@ function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          style: copyStyle,
+          style: copyStyle === '自由定义' && customCopyStyle.trim() ? customCopyStyle.trim() : copyStyle,
           keywords: copyKeywords,
           noteTitle: aiTitle,
           noteBody: aiBody,
@@ -3789,15 +3732,55 @@ function App() {
               </button>
             ) : (
               <>
-                {uploadedImages.length < 4 && (
-                  <button
-                    type="button"
-                    className="h5-top-pill"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    ➕ 加图 ({uploadedImages.length}/4)
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="h5-top-pill"
+                  onClick={async () => {
+                    if (activePreviewTab === 'cover') {
+                      const activeCoverOutput = (aiPosterUri && coverSubTab === 'ai-poster') ? aiPosterUri : coverPreviewUri;
+                      if (activeCoverOutput) {
+                        setWechatSaveModal({
+                          isOpen: true,
+                          imageSrc: activeCoverOutput,
+                          title: (aiPosterUri && coverSubTab === 'ai-poster') ? 'AI 原生大刊封面' : `小红书封面图 (${coverStyle})`,
+                          fileName: `xhs-cover-${coverSubTab === 'ai-poster' && aiPosterUri ? 'ai-poster' : coverStyle}-${Date.now()}.jpg`
+                        });
+                      } else {
+                        downloadCoverImage();
+                      }
+                    } else {
+                      try {
+                        const src = await ensureHighResSpektraImage(activeImage, activeIdx);
+                        if (src) {
+                          setWechatSaveModal({
+                            isOpen: true,
+                            imageSrc: src,
+                            title: `风格化效果图 (${activeImage?.activeStyleLabel || activeImage?.activeStyle || '原图'})`,
+                            fileName: `xhs-style-${activeImage?.activeStyle || 'original'}-${activeIdx + 1}-${Date.now()}.jpg`
+                          });
+                        }
+                      } catch (err) {
+                        console.error('Prepare high-res save failed:', err);
+                        setErrorMsg(`高清存图失败: ${err.message}`);
+                      }
+                    }
+                  }}
+                >
+                  📱 存图
+                </button>
+                <button
+                  type="button"
+                  className="h5-top-pill primary"
+                  onClick={() => {
+                    if (activePreviewTab === 'cover') {
+                      downloadCoverImage();
+                    } else {
+                      downloadActiveImage();
+                    }
+                  }}
+                >
+                  📥 导出
+                </button>
                 <button
                   type="button"
                   className="h5-top-pill danger"
@@ -3842,78 +3825,6 @@ function App() {
           {/* 2. Interactive H5 Canvas Stage (Always visible when photos exist) */}
           {uploadedImages.length > 0 && activeImage && (
             <section id="preview-panel-anchor" className="h5-stage-section">
-              {/* Stage Mode Switcher & Save Bar */}
-              <div className="h5-stage-topbar">
-                <div className="h5-segmented-control">
-                  <button
-                    type="button"
-                    className={`h5-seg-btn ${activePreviewTab === 'styled' ? 'active' : ''}`}
-                    onClick={() => setActivePreviewTab('styled')}
-                  >
-                    🖼️ 画风预览
-                  </button>
-                  <button
-                    type="button"
-                    className={`h5-seg-btn ${activePreviewTab === 'cover' ? 'active' : ''}`}
-                    onClick={() => setActivePreviewTab('cover')}
-                  >
-                    🏷️ 封面大片
-                  </button>
-                </div>
-
-                <div className="h5-stage-actions">
-                  <button
-                    type="button"
-                    className="h5-stage-action-btn"
-                    onClick={async () => {
-                      if (activePreviewTab === 'cover') {
-                        const activeCoverOutput = (aiPosterUri && coverSubTab === 'ai-poster') ? aiPosterUri : coverPreviewUri;
-                        if (activeCoverOutput) {
-                          setWechatSaveModal({
-                            isOpen: true,
-                            imageSrc: activeCoverOutput,
-                            title: (aiPosterUri && coverSubTab === 'ai-poster') ? 'AI 原生大刊封面' : `小红书封面图 (${coverStyle})`,
-                            fileName: `xhs-cover-${coverSubTab === 'ai-poster' && aiPosterUri ? 'ai-poster' : coverStyle}-${Date.now()}.jpg`
-                          });
-                        } else {
-                          downloadCoverImage();
-                        }
-                      } else {
-                        try {
-                          const src = await ensureHighResSpektraImage(activeImage, activeIdx);
-                          if (src) {
-                            setWechatSaveModal({
-                              isOpen: true,
-                              imageSrc: src,
-                              title: `风格化效果图 (${activeImage?.activeStyleLabel || activeImage?.activeStyle || '原图'})`,
-                              fileName: `xhs-style-${activeImage?.activeStyle || 'original'}-${activeIdx + 1}-${Date.now()}.jpg`
-                            });
-                          }
-                        } catch (err) {
-                          console.error('Prepare high-res save failed:', err);
-                          setErrorMsg(`高清存图失败: ${err.message}`);
-                        }
-                      }
-                    }}
-                  >
-                    📱 长按存图
-                  </button>
-                  <button
-                    type="button"
-                    className="h5-stage-action-btn primary"
-                    onClick={() => {
-                      if (activePreviewTab === 'cover') {
-                        downloadCoverImage();
-                      } else {
-                        downloadActiveImage();
-                      }
-                    }}
-                  >
-                    📥 导出
-                  </button>
-                </div>
-              </div>
-
               {/* Main Interactive Canvas Viewport */}
               <div className="h5-canvas-viewport">
                 {/* Floating Mode Status Chip */}
@@ -4185,31 +4096,6 @@ function App() {
                         <span className="exif-v">{activeImage.width || 1024} × {activeImage.height || 1024}</span>
                       </div>
                     </div>
-
-                    <div className="h5-next-step-row" style={{ display: 'flex', gap: '8px' }}>
-                      <button
-                        type="button"
-                        className="h5-primary-action-btn indigo"
-                        style={{ flex: 1 }}
-                        onClick={() => {
-                          setActiveTab('edit');
-                          setActivePreviewTab('styled');
-                        }}
-                      >
-                        ✨ 智能修图（扩图/去杂物/虚化）
-                      </button>
-                      <button
-                        type="button"
-                        className="h5-primary-action-btn"
-                        style={{ flex: 1 }}
-                        onClick={() => {
-                          setActiveTab('style');
-                          setActivePreviewTab('styled');
-                        }}
-                      >
-                        🎨 胶片暗房 &amp; 画风 ➔
-                      </button>
-                    </div>
                   </div>
                 )}
               </div>
@@ -4278,16 +4164,6 @@ function App() {
                   >
                     <span>🎨 画风重绘</span>
                   </button>
-                  <button
-                    type="button"
-                    className={`spk-mode-btn multi-tab ${styleMode === 'multi' ? 'active' : ''}`}
-                    onClick={() => {
-                      setStyleMode('multi');
-                      setActivePreviewTab('styled');
-                    }}
-                  >
-                    <span>🔗 多图联动</span>
-                  </button>
                 </div>
 
                 {styleMode === 'spektra' ? (
@@ -4300,25 +4176,6 @@ function App() {
                     isBatchProcessing={isBatchSpektra}
                     onBatchDevelop={handleBatchSpektraDevelop}
                     onRestoreOriginal={restoreToOriginal}
-                  />
-                ) : styleMode === 'multi' ? (
-                  <MultiImagePanel
-                    uploadedImages={uploadedImages}
-                    activeIdx={activeIdx}
-                    apiBase={API_BASE}
-                    onTriggerUpload={() => fileInputRef.current?.click()}
-                    onApplyToneSync={handleApplyToneSyncResult}
-                    onAddGeneratedResult={handleAddMultiGeneratedResult}
-                    onStartLoading={(label) => {
-                      setIsLoading(true);
-                      setAiOperationName(label || 'Seedream 5.5 多图处理中');
-                    }}
-                    onStopLoading={() => {
-                      setIsLoading(false);
-                      setAiOperationName('');
-                    }}
-                    onError={setErrorMsg}
-                    onToast={showToast}
                   />
                 ) : (
               <div className="h5-panel-card">
@@ -4945,19 +4802,7 @@ function App() {
                   />
                 )}
 
-                {coverSubTab !== 'ai-poster' && (
-                  <button
-                    type="button"
-                    className="h5-primary-action-btn"
-                    style={{ marginTop: '0.75rem' }}
-                    onClick={() => {
-                      setActivePreviewTab('cover');
-                      downloadCoverImage();
-                    }}
-                  >
-                    📥 立即导出高清封面标题图
-                  </button>
-                )}
+                {/* End Cover Studio Panel */}
               </div>
             )}
 
@@ -4977,7 +4822,7 @@ function App() {
                     <div className="h5-pill-group">
                       {[
                         { id: '探店', label: '🛍️ 探店打卡' },
-                        { id: '旅行心情', label: '✈️ 旅行心情' },
+                        { id: '自由定义', label: '✨ 自由定义' },
                         { id: '运动', label: '🏃 户外运动' }
                       ].map((st) => (
                         <button
@@ -4991,6 +4836,31 @@ function App() {
                       ))}
                     </div>
                   </div>
+
+                  {copyStyle === '自由定义' && (
+                    <div className="h5-field copy-topic-panel">
+                      <label>自定义内容主题（结合图片内容 + 拍摄信息生成）</label>
+                      <input
+                        type="text"
+                        className="h5-input"
+                        placeholder="输入你想写的主题，例如：秋日街头随拍、周末独处日记、咖啡馆看书..."
+                        value={customCopyStyle}
+                        onChange={(e) => setCustomCopyStyle(e.target.value)}
+                      />
+                      <div className="copy-topic-chips">
+                        {['Citywalk漫步', 'OOTD穿搭', '摄影随拍', '美食探店', '生活感悟'].map((topic) => (
+                          <button
+                            key={topic}
+                            type="button"
+                            className={`copy-topic-chip ${customCopyStyle === topic ? 'active' : ''}`}
+                            onClick={() => setCustomCopyStyle(topic)}
+                          >
+                            {topic}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="h5-field">
                     <label>补充亮点或心情关键词（选填）</label>
@@ -5076,13 +4946,16 @@ function App() {
           </section>
         </main>
 
-        {/* 4. Fixed Native H5 Bottom Navigation & Action Dock */}
+        {/* 4. Fixed Native H5 Bottom Navigation Dock */}
         <nav className="h5-bottom-dock">
           <div className="h5-dock-tabs">
             <button
               type="button"
               className={`h5-dock-tab ${activeTab === 'photos' ? 'active' : ''}`}
-              onClick={() => setActiveTab('photos')}
+              onClick={() => {
+                setActiveTab('photos');
+                setActivePreviewTab('styled');
+              }}
             >
               <span className="dock-icon">📸</span>
               <span className="dock-label">选图</span>
@@ -5154,6 +5027,7 @@ function App() {
                   return;
                 }
                 setActiveTab('copy');
+                setActivePreviewTab('styled');
               }}
             >
               <span className="dock-icon">✍️</span>
@@ -5163,26 +5037,6 @@ function App() {
               )}
             </button>
           </div>
-
-          <button
-            type="button"
-            className="h5-dock-cta"
-            onClick={() => {
-              if (uploadedImages.length === 0) {
-                fileInputRef.current?.click();
-                return;
-              }
-              if (activePreviewTab === 'cover') {
-                downloadCoverImage();
-              } else {
-                downloadActiveImage();
-              }
-            }}
-          >
-            {uploadedImages.length === 0
-              ? '📤 上传照片'
-              : (activePreviewTab === 'cover' ? '📥 存封面' : '📥 存美图')}
-          </button>
         </nav>
 
         {/* WeChat Long-Press Save Modal */}

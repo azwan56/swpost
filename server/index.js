@@ -256,12 +256,7 @@ async function copyAndModifyExif(originalBase64, styledBase64, styleName, modelN
       'blur_background': 'AI Background Bokeh',
       'blur_foreground': 'AI Foreground Blur',
       'custom_edit': 'AI Magic Prompt Edit',
-      'relight': 'AI Magic Relighting',
-      'rescue': 'AI Photo Rescue',
-      'ai_poster': 'AI Magazine Poster',
-      'tone_sync': 'AI Set Tone Sync',
-      'collage': 'AI Multi-Photo Collage',
-      'scene_fusion': 'AI Scene Fusion'
+      'ai_poster': 'AI Magazine Poster'
     };
     const styleLabelEn = styleLabelMap[styleName] || 'Oriental Art';
 
@@ -415,9 +410,9 @@ async function prepareVisionDataUri(imageBase64, maxSide = 768) {
   }
 }
 
-// Helper: Analyze image content, text, people, and atmosphere using Qwen-VL (Flash-first + downscaled + cached)
-async function analyzeImageMultimodal(imageBase64, apiKey) {
-  if (!imageBase64 || !apiKey) return null;
+// Helper: Analyze image content, text, people, and atmosphere using Volcano Ark Vision (primary) or Qwen-VL (fallback)
+async function analyzeImageMultimodal(imageBase64, dashscopeApiKey, volcApiKey) {
+  if (!imageBase64 || (!dashscopeApiKey && !volcApiKey)) return null;
   try {
     const imgHash = crypto.createHash('sha256').update(imageBase64).digest('hex').slice(0, 24);
     const cached = VL_ANALYSIS_CACHE.get(imgHash);
@@ -426,70 +421,125 @@ async function analyzeImageMultimodal(imageBase64, apiKey) {
     }
 
     const dataUri = await prepareVisionDataUri(imageBase64, 768);
-    const primaryVlModel = (process.env.DASHSCOPE_VL_MODEL || 'qwen-vl-flash').trim();
-    const modelsToTry = primaryVlModel === 'qwen-vl-plus' ? ['qwen-vl-plus'] : [primaryVlModel, 'qwen-vl-plus'];
+    const vlPrompt = '观察此图用于写小红书文案，120字内直接概括（无引言）：1)可见店名/招牌/品牌文字 2)主体菜品/物品与细节 3)环境风格氛围 4)人物状态与亮点。';
 
-    for (const modelName of modelsToTry) {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 6000);
-      try {
-        const response = await fetch('https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${apiKey}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            model: modelName,
-            max_tokens: 240,
-            enable_thinking: false,
-            messages: [
-              {
-                role: 'user',
-                content: [
-                  {
-                    type: 'text',
-                    text: '观察此图用于写小红书文案，120字内直接概括（无引言）：1)可见店名/招牌/品牌文字 2)主体菜品/物品与细节 3)环境风格氛围 4)人物状态与亮点。'
-                  },
-                  {
-                    type: 'image_url',
-                    image_url: {
-                      url: dataUri
-                    }
-                  }
-                ]
-              }
-            ]
-          }),
-          signal: controller.signal
-        });
-        clearTimeout(timeoutId);
+    // 1. Primary: Volcano Ark Multimodal Vision
+    if (volcApiKey) {
+      const volcVisionModels = [
+        'doubao-seed-2-1-pro-260915',
+        'doubao-seed-2-1-turbo-260628',
+        'doubao-seed-2-1-lite-260915'
+      ];
+      for (const modelName of volcVisionModels) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 15000);
+        try {
+          const response = await fetch('https://ark.cn-beijing.volces.com/api/v3/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${volcApiKey}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              model: modelName,
+              max_tokens: 260,
+              messages: [
+                {
+                  role: 'user',
+                  content: [
+                    { type: 'text', text: vlPrompt },
+                    { type: 'image_url', image_url: { url: dataUri } }
+                  ]
+                }
+              ]
+            }),
+            signal: controller.signal
+          });
+          clearTimeout(timeoutId);
 
-        if (!response.ok) {
-          const errText = await response.text();
-          console.warn(`[VL Analysis] ${modelName} failed:`, response.status, errText);
-          continue;
-        }
-
-        const resData = await response.json();
-        const description = resData.choices?.[0]?.message?.content?.trim();
-        if (description) {
-          if (VL_ANALYSIS_CACHE.size >= VL_CACHE_MAX_ITEMS) {
-            const firstKey = VL_ANALYSIS_CACHE.keys().next().value;
-            VL_ANALYSIS_CACHE.delete(firstKey);
+          if (!response.ok) {
+            const errText = await response.text();
+            console.warn(`[VL Analysis] Volcano ${modelName} failed:`, response.status, errText);
+            continue;
           }
-          VL_ANALYSIS_CACHE.set(imgHash, { ts: Date.now(), desc: description });
-          console.log(`[VL Analysis] (${modelName}) Image analysis results:`, description);
-          return description;
+
+          const resData = await response.json();
+          const description = resData.choices?.[0]?.message?.content?.trim();
+          if (description) {
+            if (VL_ANALYSIS_CACHE.size >= VL_CACHE_MAX_ITEMS) {
+              const firstKey = VL_ANALYSIS_CACHE.keys().next().value;
+              VL_ANALYSIS_CACHE.delete(firstKey);
+            }
+            VL_ANALYSIS_CACHE.set(imgHash, { ts: Date.now(), desc: description });
+            console.log(`[VL Analysis] (${modelName}) Image analysis results:`, description);
+            return description;
+          }
+        } catch (innerErr) {
+          clearTimeout(timeoutId);
+          console.warn(`[VL Analysis] Volcano ${modelName} error:`, innerErr.message);
         }
-      } catch (innerErr) {
-        clearTimeout(timeoutId);
-        console.warn(`[VL Analysis] ${modelName} error:`, innerErr.message);
+      }
+    }
+
+    // 2. Fallback: DashScope Qwen-VL
+    if (dashscopeApiKey) {
+      const primaryVlModel = (process.env.DASHSCOPE_VL_MODEL || 'qwen-vl-flash').trim();
+      const modelsToTry = primaryVlModel === 'qwen-vl-plus' ? ['qwen-vl-plus'] : [primaryVlModel, 'qwen-vl-plus'];
+
+      for (const modelName of modelsToTry) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 6000);
+        try {
+          const response = await fetch('https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${dashscopeApiKey}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              model: modelName,
+              max_tokens: 240,
+              enable_thinking: false,
+              messages: [
+                {
+                  role: 'user',
+                  content: [
+                    { type: 'text', text: vlPrompt },
+                    { type: 'image_url', image_url: { url: dataUri } }
+                  ]
+                }
+              ]
+            }),
+            signal: controller.signal
+          });
+          clearTimeout(timeoutId);
+
+          if (!response.ok) {
+            const errText = await response.text();
+            console.warn(`[VL Analysis] ${modelName} failed:`, response.status, errText);
+            continue;
+          }
+
+          const resData = await response.json();
+          const description = resData.choices?.[0]?.message?.content?.trim();
+          if (description) {
+            if (VL_ANALYSIS_CACHE.size >= VL_CACHE_MAX_ITEMS) {
+              const firstKey = VL_ANALYSIS_CACHE.keys().next().value;
+              VL_ANALYSIS_CACHE.delete(firstKey);
+            }
+            VL_ANALYSIS_CACHE.set(imgHash, { ts: Date.now(), desc: description });
+            console.log(`[VL Analysis] (${modelName}) Image analysis results:`, description);
+            return description;
+          }
+        } catch (innerErr) {
+          clearTimeout(timeoutId);
+          console.warn(`[VL Analysis] ${modelName} error:`, innerErr.message);
+        }
       }
     }
     return null;
   } catch (err) {
-    console.warn('[VL Analysis] Qwen-VL error:', err.message);
+    console.warn('[VL Analysis] error:', err.message);
     return null;
   }
 }
@@ -755,7 +805,7 @@ function parseModelJson(rawText) {
 // AI Copywriting Generator
 app.post('/api/ai/generate-copy', async (req, res) => {
   try {
-    const { style = '探店', keywords = '', images = [], originalImages = [], exifList = [] } = req.body;
+    const { style = '探店', customTopic = '', keywords = '', images = [], originalImages = [], exifList = [] } = req.body;
 
     const volcKey = process.env.VOLC_API_KEY;
     const dashscopeApiKey = process.env.DASHSCOPE_API_KEY;
@@ -838,26 +888,22 @@ ${storeLine}
 ${addressLine}
 💰 人均：【根据真实店铺消费水平合理预估（如“¥50-80”或“¥120左右”或“[在此输入人均消费]”）】
 `;
-    } else if (style === '旅行心情') {
-      let destLine = '';
-      if (primaryLocation) {
-        destLine = `📍 旅行目的地：${primaryLocation}`;
-      } else if (primaryGPS) {
-        destLine = `📍 旅行目的地：【根据GPS坐标推算出真实城市/景区/地标，严禁输出经纬度数字，严禁输出占位符】`;
-      } else {
-        destLine = `📍 旅行目的地：[在此输入旅行地点/城市]`;
-      }
+    } else if (style === '自由定义') {
+      const topicDesc = customTopic && customTopic.trim()
+        ? `用户设定的内容主题为：“${customTopic.trim()}”`
+        : '用户选择了自由主题模式（未填写固定主题词，请紧密结合图片画面内容与 EXIF 拍摄信息自动提炼最贴切的主题）';
 
-      promptStyleGuidance = `这三款文案均应围绕【旅行心情】风格进行创作，但侧重点不同：
-- 选项一的 styleName 为 “文艺治愈”：慢节奏、有故事感和温馨气息，探讨旅行中的偶遇、风景与内心的平静。
-- 选项二的 styleName 为 “碎碎念记录”：活泼轻快，记录旅途中的趣味瞬间、突发小状况或真实的旅行状态。
-- 选项三的 styleName 为 “金句共鸣”：文笔简练高级，探讨旅行的意义，产出容易引起小红书读者互动和收藏的金句。
+      const infoHints = [
+        primaryLocation ? `拍摄地：${primaryLocation}` : '',
+        primaryDateTime ? `拍摄时间：${primaryDateTime}` : '',
+        primaryDevice ? `拍摄设备：${primaryDevice}` : ''
+      ].filter(Boolean).join(' · ');
 
-特别要求：为了规范【旅行心情】格式，文案正文中绝对不允许出现任何类似于“📍 店名”、“📍 地址”、“💰 人均”等探店类的商户占位排版！取而代之，请在每一款文案的【笔记正文】（body 字段）最开头，加入以下符合旅行心情的目的地与时间基本信息（空一行后再接后续游记正文）：
-${destLine}
-📅 出行时间：${primaryDateTime ? primaryDateTime : '[在此输入出行时间/季节]'}
-📷 记录设备：${primaryDevice ? primaryDevice : '[在此输入拍摄相机/手机]'}
-`;
+      promptStyleGuidance = `这三款文案均围绕【自由定义主题】进行创作，${topicDesc}。
+请深度融合「用户输入主题 + 图片视觉分析内容 + 照片拍摄时空信息${infoHints ? `（${infoHints}）` : ''}」三者共同生成自然、真实、极具网感的小红书笔记（严禁强行套用“📍 店名 / 💰 人均”探店模板，也不要机械生硬地罗列经纬度数字）：
+- 选项一的 styleName 为 “氛围种草”：情绪价值与画面感拉满，围绕自定义主题展开故事、细节与心动瞬间。
+- 选项二的 styleName 为 “真诚分享”：第一视角口语化分享，自然融入画面细节、拍摄地点/时间/设备氛围。
+- 选项三的 styleName 为 “干货金句”：节奏利落、金句或实用亮点突出，结构分明，适合高互动与收藏。`;
     } else if (style === '运动') {
       promptStyleGuidance = `这三款文案均应围绕【运动】风格（如健身、户外、跑步、骑行、球类运动等）进行创作，但侧重点不同：
 - 选项一的 styleName 为 “热血打卡”：语气高昂兴奋，极具感染力，突出运动带来的多巴胺快乐、突破自我的痛快体验。
@@ -927,13 +973,13 @@ ${exifInfos.join('\n')}
     let visualGuidance = '';
     let combinedDescriptions = req.body.visualDescriptions || '';
 
-    if (!combinedDescriptions && images && images.length > 0 && dashscopeApiKey) {
+    if (!combinedDescriptions && images && images.length > 0 && (volcKey || dashscopeApiKey)) {
       const imagesToAnalyze = images.slice(0, 2);
-      console.log(`[Copywriter] Analyzing ${imagesToAnalyze.length} (capped at 2) images using Qwen-VL in parallel...`);
+      console.log(`[Copywriter] Analyzing ${imagesToAnalyze.length} (capped at 2) images in parallel...`);
       try {
         const descriptions = await Promise.all(
           imagesToAnalyze.map((img, index) => 
-            analyzeImageMultimodal(img, dashscopeApiKey)
+            analyzeImageMultimodal(img, dashscopeApiKey, volcKey)
               .then(desc => desc ? `照片 ${index + 1} 画面细节描述：${desc}` : null)
           )
         );
@@ -1409,9 +1455,7 @@ app.post('/api/ai/edit-image', async (req, res) => {
       'remove_mask',
       'blur_background',
       'blur_foreground',
-      'custom_edit',
-      'relight',
-      'rescue'
+      'custom_edit'
     ];
     if (!validModes.includes(mode)) {
       return res.status(400).json({ error: `不支持的修图模式: ${mode}` });
@@ -1838,41 +1882,16 @@ app.post('/api/ai/edit-image', async (req, res) => {
           throw dsErr;
         }
       }
-    } else if (mode === 'custom_edit' || mode === 'relight' || mode === 'rescue') {
+    } else if (mode === 'custom_edit') {
       const size = calculateSeedreamSize(origW, origH);
-      let editPrompt = '';
-
-      if (mode === 'custom_edit') {
-        if (!prompt || !prompt.trim()) {
-          return res.status(400).json({ error: '请输入你想修改的内容描述。' });
-        }
-        editPrompt = `像素级精准单轮图像编辑：严格且仅按照以下要求对原图进行修改——【${prompt.trim()}】。极其重要：除了上述明确要求修改的局部区域或光影属性之外，画面中未涉及的其他主体、人物五官神态、背景结构、构图比例与原有色彩必须保持 100% 像素级稳定不变，自然真实，禁止整图重绘或改变人物长相。`;
-      } else if (mode === 'relight') {
-        const relightPresets = {
-          sunset: '将整张照片的光影与天空氛围改造为黄金时刻日落橘子海暖调氛围：温暖金色夕阳逆光勾勒主体轮廓发丝光，天空染上柔和橘粉晚霞渐变，地面与物体表面同步呈现真实的暖金夕阳光影与长投影',
-          window: '为画面注入优雅的法式午后窗边光影：柔和温暖的斜射自然日光透过窗棂洒落在主体与场景上，留下斑驳柔和的亮暗光斑与细腻高光，整体色调通透温润高级',
-          'neon-rain': '将画面氛围转为雨夜都市霓虹大片感：冷蓝暗夜底色叠加赛博霓虹青红反光与柔和雨夜湿润地面倒影，保留清晰主体轮廓光，电影感极强',
-          snow: '将场景氛围改造为冬日清冷初雪意境：柔和漫射冷调天光，空气中点缀轻微飘落细雪与干净清冷胶片色调，主体保持温暖通透不发灰',
-          sunny: '将灰暗阴天改造为晴朗通透的夏日阳光天气：清澈湛蓝天空与干净立体阳光明暗对比，物体色彩饱满明快，地面增加自然晴天阳光阴影'
-        };
-        const presetText = relightPresets[preset] || relightPresets.sunset;
-        const extra = prompt && prompt.trim() ? `，额外光影参考：${prompt.trim()}` : '';
-        editPrompt = `摄影级魔法重打光与氛围改造：${presetText}${extra}。严格要求：原图中的人物五官、姿态、服装款式、核心物体轮廓与构图位置必须 100% 保持原样不变，仅改变环境光影、天空色调与真实光影反射。`;
-      } else {
-        const rescuePresets = {
-          'anti-glare': '专业摄影去玻璃反光与去炫光修复：彻底消除画面中的玻璃反光、白雾炫光、镜面重影与杂散光斑，清晰还原玻璃后方原本的物体细节、纹理与真实对比度，保持原有构图与色彩不变',
-          'night-denoise': '专业夜景照片画质重建与降噪：去除暗光高感彩噪与手机涂抹感，真实恢复建筑、衣物与人物面部的细腻纹理，柔和压制过曝招牌高光并提亮暗部层次，保持夜景真实氛围与不过度锐化',
-          perspective: '摄影建筑几何畸变与广角拉伸校正：扶正歪斜的建筑物垂直线条与水平地平线，修正边缘广角透视拉伸畸变并自然补齐边缘缺角，保持主体建筑与人物比例真实协调',
-          'portrait-glow': '高级自然人像皮肤质感与气色精修：去除面部多余油光与杂乱发丝，均匀通透肤色并保留真实皮肤毛孔质感（严禁塑料假面磨皮），轻微提亮眼神光，保持五官特征 100% 原样'
-        };
-        const rescueText = rescuePresets[preset] || rescuePresets['anti-glare'];
-        const extra = prompt && prompt.trim() ? `，补充要求：${prompt.trim()}` : '';
-        editPrompt = `专业废片抢救与画质重建：${rescueText}${extra}。严格要求：保持原图所有主体内容、五官特征、文字标志与构图位置完全一致，呈现真实自然的相机直出质感。`;
+      if (!prompt || !prompt.trim()) {
+        return res.status(400).json({ error: '请输入你想修改的内容描述。' });
       }
+      const editPrompt = `像素级精准单轮图像编辑：严格且仅按照以下要求对原图进行修改——【${prompt.trim()}】。极其重要：除了上述明确要求修改的局部区域或光影属性之外，画面中未涉及的其他主体、人物五官神态、背景结构、构图比例与原有色彩必须保持 100% 像素级稳定不变，自然真实，禁止整图重绘或改变人物长相。`;
 
       if (volcApiKey) {
         try {
-          console.log(`[EditImage:${mode}] Seedream preset=${preset || 'custom'}`);
+          console.log(`[EditImage:custom_edit] Seedream prompt length=${prompt.trim().length}`);
           const resObj = await callSeedreamImageEdit(volcApiKey, {
             prompt: editPrompt,
             images: [imageDataUri],
@@ -1882,7 +1901,7 @@ app.post('/api/ai/edit-image', async (req, res) => {
           usedModel = resObj.model;
         } catch (err) {
           volcError = err;
-          console.warn(`[EditImage:${mode}] Seedream failed:`, err.message);
+          console.warn('[EditImage:custom_edit] Seedream failed:', err.message);
           if (!dashscopeApiKey) throw err;
         }
       }
@@ -2079,87 +2098,6 @@ ${textLines}
   } catch (err) {
     console.error('[GeneratePoster] ❌ Error:', err);
     res.status(500).json({ error: `AI 大刊封面直出失败: ${err.message}` });
-  }
-});
-
-// Seedream 5.5 Multi-Image Synergy (Tone Sync, Creative Collage, Scene Fusion)
-app.post('/api/ai/multi-image', async (req, res) => {
-  try {
-    const {
-      images = [],
-      mode = 'collage',
-      layout = 'polaroid-desk',
-      targetAspect = '3:4',
-      prompt = '',
-      width,
-      height
-    } = req.body || {};
-
-    if (!Array.isArray(images) || images.length < 2) {
-      return res.status(400).json({ error: '多图联动至少需要 2 张照片。' });
-    }
-
-    const volcApiKey = process.env.VOLC_API_KEY;
-    if (!volcApiKey) {
-      return res.status(500).json({ error: '服务器未配置 VOLC_API_KEY。' });
-    }
-
-    const cappedUris = images.slice(0, 4).map(ensureDataUri);
-    const firstBuf = decodeBase64ToBuffer(cappedUris[0]);
-    const firstMeta = await sharp(firstBuf).metadata();
-    const baseW = parseInt(width, 10) || firstMeta.width || 1024;
-    const baseH = parseInt(height, 10) || firstMeta.height || 1024;
-
-    let size = calculateSeedreamSize(baseW, baseH);
-    const parts = String(targetAspect).split(':').map(Number);
-    const rw = parts[0] > 0 ? parts[0] : 3;
-    const rh = parts[1] > 0 ? parts[1] : 4;
-    if (mode === 'collage') {
-      size = calculateSeedreamSize((rw / rh) * 1000, 1000);
-    }
-
-    const extraHint = prompt && prompt.trim() ? `。补充要求：${prompt.trim()}` : '';
-    let multiPrompt = '';
-
-    if (mode === 'tone_sync') {
-      multiPrompt = `套图色调与氛围统一调色：请将第 1 张照片的整体色彩风格、冷暖色温、光影对比度、高光柔和度与胶片颗粒空气感，精准对齐到第 2 张参考照片的视觉色调。严格要求：第 1 张照片中的人物面容、物体、文字招牌、动作与构图细节必须 100% 保持原样不变，仅对齐第 2 张参考图的调色氛围，使两张图宛如同一组大片${extraHint}。`;
-    } else if (mode === 'scene_fusion') {
-      const secondBuf = decodeBase64ToBuffer(cappedUris[1]);
-      const secondMeta = await sharp(secondBuf).metadata();
-      size = calculateSeedreamSize(secondMeta.width || baseW, secondMeta.height || baseH);
-      multiPrompt = `跨图人景无缝融合摄影大片：提取第 1 张照片中的核心主角（保持其五官长相、发型、神态、姿势及服装穿搭 100% 忠实不变），将主角自然真实地置入第 2 张照片的场景环境中。根据第 2 张场景的光源方向、色温、地面材质与景深虚化，为主角匹配完全真实的轮廓光、地面投影与空气透视感，输出一张浑然一体的真实实拍合影大片${extraHint}。`;
-    } else {
-      const layoutMap = {
-        'polaroid-desk': `制作一张高级感拍立得桌面散落拼贴大片（${rw}:${rh}画幅）：将提供的 ${cappedUris.length} 张照片分别装裱成带着真实质感白框的复古拍立得相纸，错落有致地平铺在温暖亚麻布/原木咖啡桌面上，旁侧自然点缀柔和窗光树影与极简纸胶带装饰`,
-        'magazine-spread': `制作一张时尚杂志内页网格跨页排版图（${rw}:${rh}画幅）：将提供的 ${cappedUris.length} 张实拍照片按大小错落的现代摄影大刊不对称网格优雅排版在高级象牙白纸张底面上，留白克制高级，细节质感拉满`,
-        'film-contact': `制作一张暗房 35mm 胶片接触印样（Contact Sheet）艺术排版（${rw}:${rh}画幅）：深邃暗房黑底搭配真实胶片齿孔片条，将提供的 ${cappedUris.length} 张照片按胶片暗房样片序列整齐呈现，带有微弱橘红暗房编号小字与真实银盐胶片质感`,
-        'travel-diary': `制作一张小红书爆款手账风拼贴打卡长图（${rw}:${rh}画幅）：将提供的 ${cappedUris.length} 张照片裁剪拼贴在温暖纸质手账页上，点缀撕边和纸胶带、手绘虚线框与微弱拍立得白边，氛围治愈充满记录感`
-      };
-      const layoutDesc = layoutMap[layout] || layoutMap['polaroid-desk'];
-      multiPrompt = `多图创意视觉拼贴排版：${layoutDesc}。严格要求：必须完整保留并清晰展示全部 ${cappedUris.length} 张输入照片各自的真实主体画面、人物样貌与色彩特征，不得随意删减或篡改原照片内容${extraHint}。`;
-    }
-
-    console.log(`[MultiImage] mode=${mode}, images=${cappedUris.length}, size=${size}`);
-    const resObj = await callSeedreamImageEdit(volcApiKey, {
-      prompt: multiPrompt,
-      images: cappedUris,
-      size
-    });
-
-    const finalBase64 = await copyAndModifyExif(cappedUris[0], resObj.base64, mode, resObj.model);
-    const outBuf = decodeBase64ToBuffer(finalBase64);
-    const outMeta = await sharp(outBuf).metadata();
-
-    res.json({
-      image: finalBase64,
-      width: outMeta.width || baseW,
-      height: outMeta.height || baseH,
-      model: resObj.model,
-      mode
-    });
-  } catch (err) {
-    console.error('[MultiImage] ❌ Error:', err);
-    res.status(500).json({ error: `多图联动生成失败: ${err.message}` });
   }
 });
 

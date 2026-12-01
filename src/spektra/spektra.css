@@ -2,8 +2,8 @@
 
 .spk-mode-switcher {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
   padding: 4px;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
@@ -15,16 +15,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 8px 6px;
+  gap: 5px;
+  padding: 9px 10px;
   border-radius: 10px;
   border: none;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   font-weight: 800;
   cursor: pointer;
-  white-space: nowrap;
   transition: all 0.16s ease;
 }
 
@@ -36,10 +35,6 @@
 
 .spk-mode-btn.active.ai-tab {
   background: linear-gradient(135deg, var(--xhs-red), var(--primary-pink));
-}
-
-.spk-mode-btn.active.multi-tab {
-  background: linear-gradient(135deg, #4f46e5, #6366f1);
 }
 
 .spk-mode-badge {

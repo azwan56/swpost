@@ -28,50 +28,6 @@
   white-space: nowrap;
 }
 
-.edit-magic-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.edit-magic-grid.two-col {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.edit-magic-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 8px;
-  border-radius: 10px;
-  border: 1.5px solid var(--border-color);
-  background: var(--bg-card);
-  text-align: left;
-  cursor: pointer;
-  transition: all 0.14s ease;
-}
-
-.edit-magic-card:hover {
-  border-color: #6366f1;
-  background: rgba(99, 102, 241, 0.06);
-}
-
-.edit-magic-card .magic-icon {
-  font-size: 0.95rem;
-}
-
-.edit-magic-card strong {
-  font-size: 0.72rem;
-  font-weight: 800;
-  color: var(--text-primary);
-}
-
-.edit-magic-card span:last-child {
-  font-size: 0.58rem;
-  color: var(--text-secondary);
-}
-
 .edit-stack {
   display: flex;
   flex-direction: column;

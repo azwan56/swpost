@@ -634,7 +634,7 @@ export function ImageEditPanel({
       {/* 5 Sub-tabs */}
       <div className="h5-subtab-bar edit-subtab-bar">
         {[
-          { id: 'magic', label: '🪄 AI魔改' },
+          { id: 'magic', label: '💬 语义修图' },
           { id: 'expand', label: '📐 扩图' },
           { id: 'erase', label: '🧹 消除' },
           { id: 'bokeh', label: '📷 虚化' },
@@ -656,7 +656,7 @@ export function ImageEditPanel({
         ))}
       </div>
 
-      {/* SUBTAB 0: AI MAGIC PROMPT, RELIGHT & PHOTO RESCUE */}
+      {/* SUBTAB 0: AI MAGIC PROMPT */}
       {subTab === 'magic' && (
         <div className="h5-subtab-content edit-stack">
           <div className="spk-box edit-stack-sm">
@@ -666,7 +666,7 @@ export function ImageEditPanel({
             </div>
             <textarea
               className="h5-textarea"
-              rows={2}
+              rows={3}
               value={magicPrompt}
               onChange={(e) => setMagicPrompt(e.target.value)}
               placeholder="想改哪里直接说！支持连续多轮微调，例如：把外套换成米白色风衣、桌角加一杯拉花拿铁、微调成自然微笑..."
@@ -696,75 +696,12 @@ export function ImageEditPanel({
                   mode: 'custom_edit',
                   prompt: magicPrompt,
                   loadingLabel: 'Seedream 5.5 正在执行像素级精修',
-                  tagLabel: '💬 一句话精修'
+                  tagLabel: '💬 语义精修'
                 })
               }
             >
               ✨ 执行一句话精修
             </button>
-          </div>
-
-          <div className="spk-box edit-stack-sm">
-            <span className="spk-label">🌤️ 魔法重打光 &amp; 换天气氛围</span>
-            <div className="edit-magic-grid">
-              {[
-                { id: 'sunset', icon: '🌅', name: '日落橘子海', desc: '暖金逆光晚霞' },
-                { id: 'window', icon: '🪟', name: '法式窗光', desc: '午后柔和光斑' },
-                { id: 'neon-rain', icon: '🌃', name: '雨夜霓虹', desc: '电影感倒影光' },
-                { id: 'snow', icon: '❄️', name: '冬日初雪', desc: '清冷漫射雪景' },
-                { id: 'sunny', icon: '☀️', name: '阴天转晴', desc: '通透蓝天阳光' }
-              ].map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="edit-magic-card"
-                  onClick={() =>
-                    handleRunMagicEdit({
-                      mode: 'relight',
-                      preset: p.id,
-                      prompt: magicPrompt,
-                      loadingLabel: `正在重打光 · ${p.name}`,
-                      tagLabel: `${p.icon} ${p.name}`
-                    })
-                  }
-                >
-                  <span className="magic-icon">{p.icon}</span>
-                  <strong>{p.name}</strong>
-                  <span>{p.desc}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="spk-box edit-stack-sm">
-            <span className="spk-label">🛟 废片一键抢救（写实重建）</span>
-            <div className="edit-magic-grid two-col">
-              {[
-                { id: 'anti-glare', icon: '🪟', name: '去玻璃反光', desc: '消除隔窗炫光重影' },
-                { id: 'night-denoise', icon: '🌙', name: '夜景降噪增质', desc: '去涂抹感压高光' },
-                { id: 'perspective', icon: '🏛️', name: '建筑透视扶正', desc: '校正广角畸变倾斜' },
-                { id: 'portrait-glow', icon: '✨', name: '人像自然提气色', desc: '去油光保留真实肌理' }
-              ].map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="edit-magic-card"
-                  onClick={() =>
-                    handleRunMagicEdit({
-                      mode: 'rescue',
-                      preset: p.id,
-                      prompt: magicPrompt,
-                      loadingLabel: `废片抢救 · ${p.name}`,
-                      tagLabel: `${p.icon} ${p.name}`
-                    })
-                  }
-                >
-                  <span className="magic-icon">{p.icon}</span>
-                  <strong>{p.name}</strong>
-                  <span>{p.desc}</span>
-                </button>
-              ))}
-            </div>
           </div>
         </div>
       )}
