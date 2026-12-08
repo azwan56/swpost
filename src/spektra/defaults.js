@@ -81,7 +81,7 @@ export const SPEKTRA_UI_DEFAULTS = {
   halation: 15,
   vignette: 10,
   exportMaxEdge: 3600, // 2400 | 3600 | 6000
-  border: true,
+  border: false,
   edgeFormat: '135',
   edgeOrientation: 'auto', // 'auto' | 'horizontal' | 'vertical'
   edgeCropMode: 'keep', // 'keep' | 'gate'
@@ -92,7 +92,7 @@ export const SPEKTRA_UI_DEFAULTS = {
   frameNumber: 24,
   edgeFog: 0.8,
   edgeLeaks: 0,
-  dateOn: true,
+  dateOn: false,
   dateSource: 'exif', // 'exif' | 'custom'
   dateFormat: 'classic_yy', // 'classic_yy' | 'ymd_dot' | 'ymd_dash'
   dateText: '',

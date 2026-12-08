@@ -14,13 +14,15 @@ export const FILM_CATEGORIES = [
 export const HOT_FILM_IDS = [
   'kodak_portra_400',
   'kodak_gold_200',
-  'fujifilm_pro_400h',
   'fujifilm_c200',
   'cinestill_800t',
-  'fujifilm_velvia_100',
   'kodak_kodachrome_64',
-  'ilford_hp5_plus_400'
+  'fujifilm_provia_100f',
+  'ilford_hp5_plus_400',
+  'kodak_tmax_100'
 ];
+
+export const CURATED_FILM_IDS = HOT_FILM_IDS;
 
 export const FILM_META_ZH = {
   cinestill_800t: { tag: '霓虹红晕 · 夜景神器', palette: ['#8a403b', '#f0dcca', '#d4ba7d'] },

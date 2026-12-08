@@ -6,8 +6,6 @@ import { SPEKTRA_UI_DEFAULTS } from './spektra/defaults.js';
 import { isRawFile, decodeRawFile } from './spektra/rawDecoder.js';
 import { renderSpektraImage } from './spektra/spektraClient.js';
 import './spektra/spektra.css';
-import { ImageEditPanel } from './editor/ImageEditPanel.jsx';
-import './editor/editor.css';
 import { AiPosterPanel } from './studio/AiPosterPanel.jsx';
 import './studio/studio.css';
 import {
@@ -18,15 +16,12 @@ import {
   IconAlignMiddle,
   IconAlignRight,
   IconAlignTop,
-  IconAperture,
   IconArrowRight,
   IconCamera,
   IconChevronLeft,
-  IconClapperboard,
   IconClock,
   IconCopy,
   IconDownload,
-  IconEraser,
   IconExpand,
   IconEye,
   IconFeather,
@@ -49,7 +44,6 @@ import {
   IconTrash,
   IconType,
   IconUpload,
-  IconWand,
   IconX
 } from './components/Icons.jsx';
 
@@ -313,9 +307,9 @@ function App() {
   // App States
   const [showWelcome, setShowWelcome] = useState(true);
   const [uploadedImages, setUploadedImages] = useState([]); // [{ id, file, src, styledSrc, activeStyle }]
-  const [activeIdx, setActiveIdx] = useState(0); 
-  const [activeTab, setActiveTab] = useState('photos'); // 'photos' | 'edit' | 'style' | 'cover' | 'copy'
-  const [editSubTab, setEditSubTab] = useState('magic'); // 'magic' | 'expand' | 'erase' | 'bokeh' | 'basic'
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [activeTab, setActiveTab] = useState('photos'); // 'photos' | 'style' | 'cover' | 'copy'
+  const [selectedEntryTarget, setSelectedEntryTarget] = useState(null); // { tab, styleMode?, label }
   const [coverSubTab, setCoverSubTab] = useState('template'); // 'template' | 'text' | 'depth' | 'ai-poster'
   const [h5FrameMode, setH5FrameMode] = useState(true); // Mobile H5 shell preview on desktop
 
@@ -433,14 +427,6 @@ function App() {
   const [isBatchSpektra, setIsBatchSpektra] = useState(false);
   const [isComparingOriginal, setIsComparingOriginal] = useState(false);
 
-  // Image Edit Studio Interactive States
-  const [editLivePreviewUri, setEditLivePreviewUri] = useState('');
-  const [isEraseBrushMode, setIsEraseBrushMode] = useState(false);
-  const [eraseBrushSize, setEraseBrushSize] = useState(28);
-  const [eraseBrushStrokes, setEraseBrushStrokes] = useState([]);
-  const [bokehFocusPoint, setBokehFocusPoint] = useState({ x: 0.5, y: 0.5 });
-  const [isBokehTapFocusActive, setIsBokehTapFocusActive] = useState(false);
-
   // Seedream 5.5 Cutout, Sticker & AI Poster States
   const [aiPosterUri, setAiPosterUri] = useState('');
   const [isGeneratingCutout, setIsGeneratingCutout] = useState(false);
@@ -455,10 +441,6 @@ function App() {
   const fileInputRef = useRef(null);
   const previewImgRef = useRef(null);
   const doodleCanvasRef = useRef(null);
-  const eraseImgRef = useRef(null);
-  const eraseCanvasRef = useRef(null);
-  const isErasingRef = useRef(false);
-  const currentEraseStrokeRef = useRef(null);
   const isDrawingRef = useRef(false);
   const currentStrokeRef = useRef(null);
   const spektraLiveTimerRef = useRef(null);
@@ -669,11 +651,6 @@ function App() {
     } finally {
       setIsDetectingOutline(false);
     }
-  };
-
-  const ensurePortraitMaskForEdit = async (targetIdx = activeIdx, { silent = true } = {}) => {
-    if (outlineMasks[targetIdx]) return outlineMasks[targetIdx];
-    return await handleDetectSubjectOutline(targetIdx, false, { switchToCover: false, silent });
   };
 
   // Seedream 5.5 Universal Subject Cutout (supports pets, food, coffee, buildings, people)
@@ -1025,10 +1002,20 @@ function App() {
       setUploadedImages(prev => [...prev, ...newImages]);
       setActiveIdx(uploadedImages.length);
       setShowWelcome(false);
-      if (activeTab === 'photos' && uploadedImages.length === 0) {
-        setActiveTab('style');
+      if (uploadedImages.length === 0) {
+        if (selectedEntryTarget) {
+          if (selectedEntryTarget.styleMode) {
+            setStyleMode(selectedEntryTarget.styleMode);
+          }
+          setActiveTab(selectedEntryTarget.tab);
+          setActivePreviewTab(selectedEntryTarget.tab === 'cover' ? 'cover' : 'styled');
+          setSelectedEntryTarget(null);
+        } else if (activeTab === 'photos') {
+          setActiveTab('style');
+          setActivePreviewTab('styled');
+        }
       }
-      showToast(`✨ 已添加 ${newImages.length} 张照片`);
+      showToast(`已添加 ${newImages.length} 张照片`);
     }
 
     if (fileInputRef.current) {
@@ -1036,6 +1023,22 @@ function App() {
     }
     if (e.target) {
       e.target.value = '';
+    }
+  };
+
+  // Direct entry from Home feature cards
+  const handleSelectHomeFeature = (target) => {
+    setSelectedEntryTarget(target);
+    if (target.styleMode) {
+      setStyleMode(target.styleMode);
+    }
+    setShowWelcome(false);
+    if (uploadedImages.length > 0) {
+      setActiveTab(target.tab);
+      setActivePreviewTab(target.tab === 'cover' ? 'cover' : 'styled');
+    } else {
+      setActiveTab('photos');
+      setActivePreviewTab('styled');
     }
   };
 
@@ -1179,9 +1182,18 @@ function App() {
     setCoverTitle(sampleCovers[0].title);
     setCoverSubtitle(sampleCovers[0].subtitle);
     setShowWelcome(false);
-    setActivePreviewTab('cover');
-    setActiveTab('cover');
-    showToast('✨ 已载入示例大片与 3D 人像蒙版，可自由切换体验！');
+    if (selectedEntryTarget) {
+      if (selectedEntryTarget.styleMode) {
+        setStyleMode(selectedEntryTarget.styleMode);
+      }
+      setActiveTab(selectedEntryTarget.tab);
+      setActivePreviewTab(selectedEntryTarget.tab === 'cover' ? 'cover' : 'styled');
+      setSelectedEntryTarget(null);
+    } else {
+      setActivePreviewTab('cover');
+      setActiveTab('cover');
+    }
+    showToast('已载入示例大片与 3D 人像蒙版');
   };
 
   // Remove uploaded image
@@ -1347,234 +1359,9 @@ function App() {
     });
   };
 
-  // Clear transient edit overlays when switching photo, main tab, or edit sub-tab
-  useEffect(() => {
-    setEditLivePreviewUri('');
-    setEraseBrushStrokes([]);
-    if (activeTab !== 'edit' || editSubTab !== 'erase') {
-      setIsEraseBrushMode(false);
-    }
-    if (activeTab !== 'edit' || editSubTab !== 'bokeh') {
-      setIsBokehTapFocusActive(false);
-    }
-  }, [activeIdx, activeTab, editSubTab]);
-
   useEffect(() => {
     setAiPosterUri('');
   }, [activeIdx, coverImageIdx]);
-
-  // Redraw erase brush canvas whenever strokes or active canvas size update
-  const redrawEraseCanvas = (strokesToDraw = eraseBrushStrokes) => {
-    const canvas = eraseCanvasRef.current;
-    const imgEl = eraseImgRef.current;
-    if (!canvas || !imgEl) return;
-    const w = imgEl.clientWidth || 400;
-    const h = imgEl.clientHeight || 533;
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
-    const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, w, h);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(255, 36, 66, 0.56)';
-    ctx.fillStyle = 'rgba(255, 36, 66, 0.56)';
-
-    for (const stroke of strokesToDraw) {
-      const pts = stroke?.points || [];
-      if (pts.length === 0) continue;
-      ctx.lineWidth = stroke.size || eraseBrushSize;
-      if (pts.length === 1) {
-        ctx.beginPath();
-        ctx.arc(pts[0].x * w, pts[0].y * h, ctx.lineWidth / 2, 0, Math.PI * 2);
-        ctx.fill();
-        continue;
-      }
-      ctx.beginPath();
-      ctx.moveTo(pts[0].x * w, pts[0].y * h);
-      for (let i = 1; i < pts.length; i++) {
-        ctx.lineTo(pts[i].x * w, pts[i].y * h);
-      }
-      ctx.stroke();
-    }
-  };
-
-  useEffect(() => {
-    if (activeTab === 'edit' && editSubTab === 'erase' && isEraseBrushMode) {
-      const id = requestAnimationFrame(() => redrawEraseCanvas(eraseBrushStrokes));
-      return () => cancelAnimationFrame(id);
-    }
-  }, [activeTab, editSubTab, isEraseBrushMode, eraseBrushStrokes]);
-
-  const handleErasePointerDown = (e) => {
-    const canvas = eraseCanvasRef.current;
-    const imgEl = eraseImgRef.current;
-    if (!canvas || !imgEl) return;
-    const w = imgEl.clientWidth || 400;
-    const h = imgEl.clientHeight || 533;
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
-    const rect = canvas.getBoundingClientRect();
-    const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-    const y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
-    isErasingRef.current = true;
-    currentEraseStrokeRef.current = { size: eraseBrushSize, points: [{ x, y }] };
-    redrawEraseCanvas([...eraseBrushStrokes, currentEraseStrokeRef.current]);
-  };
-
-  const handleErasePointerMove = (e) => {
-    if (!isErasingRef.current || !currentEraseStrokeRef.current) return;
-    const canvas = eraseCanvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-    const y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
-    const pts = currentEraseStrokeRef.current.points;
-    const prev = pts[pts.length - 1];
-    pts.push({ x, y });
-
-    const ctx = canvas.getContext('2d');
-    ctx.strokeStyle = 'rgba(255, 36, 66, 0.56)';
-    ctx.lineWidth = currentEraseStrokeRef.current.size;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(prev.x * canvas.width, prev.y * canvas.height);
-    ctx.lineTo(x * canvas.width, y * canvas.height);
-    ctx.stroke();
-  };
-
-  const handleErasePointerUp = () => {
-    if (!isErasingRef.current) return;
-    isErasingRef.current = false;
-    if (currentEraseStrokeRef.current && currentEraseStrokeRef.current.points.length > 0) {
-      const finalized = currentEraseStrokeRef.current;
-      setEraseBrushStrokes((prev) => [...prev, finalized]);
-    }
-    currentEraseStrokeRef.current = null;
-  };
-
-  // Commit an image edit cleanly with undo history & original backup
-  const commitImageEdit = (targetId, { dataUrl, width, height, label }) => {
-    const targetIdx = uploadedImages.findIndex((img) => img.id === targetId);
-    setUploadedImages((prev) =>
-      prev.map((img) => {
-        if (img.id !== targetId) return img;
-        const snapshot = {
-          src: img.src,
-          width: img.width,
-          height: img.height,
-          editTag: img.editTag || null,
-          isRaw: img.isRaw || false,
-          rawData: img.rawData || null
-        };
-        const nextHistory = [...(img.editHistory || []), snapshot].slice(-8);
-        return {
-          ...img,
-          originalSrc: img.originalSrc || img.src,
-          originalWidth: img.originalWidth || img.width,
-          originalHeight: img.originalHeight || img.height,
-          originalRawData: img.originalRawData !== undefined ? img.originalRawData : (img.rawData || null),
-          editHistory: nextHistory,
-          src: dataUrl,
-          width: width || img.width,
-          height: height || img.height,
-          styledSrc: null,
-          activeStyle: null,
-          activeStyleLabel: null,
-          editTag: label || '✨ 已修图',
-          spektraApplied: false,
-          spektraRenderedEdge: 0,
-          isRaw: false,
-          rawData: null
-        };
-      })
-    );
-    if (targetIdx !== -1) {
-      setOutlineMasks((prev) => {
-        if (!prev[targetIdx]) return prev;
-        const next = { ...prev };
-        delete next[targetIdx];
-        return next;
-      });
-    }
-    setCachedVisualDescriptions(null);
-    setActivePreviewTab('styled');
-  };
-
-  const handleUndoImageEdit = (targetId) => {
-    const targetIdx = uploadedImages.findIndex((img) => img.id === targetId);
-    setUploadedImages((prev) =>
-      prev.map((img) => {
-        if (img.id !== targetId) return img;
-        const hist = img.editHistory || [];
-        if (hist.length === 0) return img;
-        const last = hist[hist.length - 1];
-        return {
-          ...img,
-          src: last.src,
-          width: last.width,
-          height: last.height,
-          editTag: last.editTag,
-          isRaw: last.isRaw,
-          rawData: last.rawData,
-          editHistory: hist.slice(0, -1),
-          styledSrc: null,
-          activeStyle: null,
-          activeStyleLabel: null,
-          spektraApplied: false,
-          spektraRenderedEdge: 0
-        };
-      })
-    );
-    if (targetIdx !== -1) {
-      setOutlineMasks((prev) => {
-        if (!prev[targetIdx]) return prev;
-        const next = { ...prev };
-        delete next[targetIdx];
-        return next;
-      });
-    }
-    setCachedVisualDescriptions(null);
-    showToast('↩️ 已撤销上一步修图');
-  };
-
-  const handleResetImageToOriginal = (targetId) => {
-    const targetIdx = uploadedImages.findIndex((img) => img.id === targetId);
-    setUploadedImages((prev) =>
-      prev.map((img) => {
-        if (img.id !== targetId || !img.originalSrc) return img;
-        return {
-          ...img,
-          src: img.originalSrc,
-          width: img.originalWidth || img.width,
-          height: img.originalHeight || img.height,
-          rawData: img.originalRawData || null,
-          isRaw: Boolean(img.originalRawData),
-          editHistory: [],
-          editTag: null,
-          styledSrc: null,
-          activeStyle: null,
-          activeStyleLabel: null,
-          spektraApplied: false,
-          spektraRenderedEdge: 0
-        };
-      })
-    );
-    if (targetIdx !== -1) {
-      setOutlineMasks((prev) => {
-        if (!prev[targetIdx]) return prev;
-        const next = { ...prev };
-        delete next[targetIdx];
-        return next;
-      });
-    }
-    setCachedVisualDescriptions(null);
-    showToast('↩️ 已恢复至初始上传原图');
-  };
 
   // Shared helper: develop a single photo via SpektraLab (handles full-sensor RAW upgrade for HD export)
   const developSingleSpektraTarget = async (targetImage, paramsSnapshot, targetEdge, frameOffset = 0) => {
@@ -3567,21 +3354,14 @@ function App() {
 
   const styleNameBadgeMap = {
     'oriental-tale': '东方故事风',
-    'baimiao': '传统白描风',
-    'qianjiang': '浅绛山水风',
-    'mogu': '没骨画风',
     'cartoon': '治愈吉卜力',
-    'clay': '软萌泥塑风',
-    'japanese-film': '日式胶片风'
+    'clay': '软萌泥塑风'
   };
 
   const coverStyleBadgeMap = {
     'giant': '巨幕穿插风',
-    'cinema': '电影大片风',
-    'collage': '撞色拼贴风',
     'magazine': '杂志速报风',
-    'minimal': '极简质感风',
-    'sticker': '潮酷贴纸风'
+    'minimal': '极简质感风'
   };
 
   if (showWelcome) {
@@ -3628,7 +3408,7 @@ function App() {
                 />
                 <span className="h5-brand-tag">
                   <IconSparkles size={13} />
-                  <span>2026 视觉创作工作台</span>
+                  <span>2026 极简创作工作台</span>
                 </span>
               </div>
 
@@ -3638,65 +3418,72 @@ function App() {
                 <span>我生文</span>
               </h1>
               <p className="h5-welcome-subtitle">
-                随手拍 1–4 张日常照片，AI 自动解析拍摄时空，一键生成国风插画、3D 穿插巨幕封面与高赞笔记文案
+                先选你想做的创作功能，上传照片即可一步出片
               </p>
-
-              {/* Feature Pills */}
-              <div className="h5-feature-pills">
-                <span className="h5-pill"><IconExpand size={13} /> 生成式扩图</span>
-                <span className="h5-pill"><IconEraser size={13} /> AI 去杂物</span>
-                <span className="h5-pill"><IconAperture size={13} /> 前后景虚化</span>
-                <span className="h5-pill"><IconFilm size={13} /> 物理胶片暗房</span>
-                <span className="h5-pill"><IconLayers size={13} /> 3D 人物穿插大字</span>
-              </div>
             </div>
 
-            {/* 4-Step H5 Bento Grid */}
+            {/* Direct Feature Launcher 2x2 Bento Grid */}
             <div className="h5-steps-section">
               <div className="h5-section-header">
                 <span className="h5-section-title">
                   <IconSparkles size={15} />
-                  <span>四步成片工作流</span>
+                  <span>选择需要的功能</span>
                 </span>
-                <span className="h5-section-sub">拍 · 变 · 标 · 生</span>
+                <span className="h5-section-sub">点选即入</span>
               </div>
 
               <div className="h5-bento-grid">
-                <div className="h5-bento-card">
-                  <div className="h5-bento-top">
-                    <span className="h5-bento-icon-box"><IconCamera size={16} /></span>
-                    <span className="h5-bento-step">STEP 01</span>
-                  </div>
-                  <h3>原图时空解析</h3>
-                  <p>支持 1–4 张连传，自动提取拍摄时间、机型与 GPS 打卡坐标</p>
-                </div>
-
-                <div className="h5-bento-card">
+                <button
+                  type="button"
+                  className="h5-bento-card h5-entry-card"
+                  onClick={() => handleSelectHomeFeature({ tab: 'style', styleMode: 'spektra', label: '物理胶片暗房' })}
+                >
                   <div className="h5-bento-top">
                     <span className="h5-bento-icon-box"><IconFilm size={16} /></span>
-                    <span className="h5-bento-step">STEP 02</span>
+                    <span className="h5-entry-arrow"><IconArrowRight size={13} /></span>
                   </div>
-                  <h3>胶片暗房 &amp; AI 重绘</h3>
-                  <p>SpektraLab 81 波段胶片模拟、135/120 齿孔片边、日期后背及 7 大画风</p>
-                </div>
+                  <h3>物理胶片暗房</h3>
+                  <p>精选 8 款经典胶片模拟与暗房显影</p>
+                </button>
 
-                <div className="h5-bento-card">
+                <button
+                  type="button"
+                  className="h5-bento-card h5-entry-card"
+                  onClick={() => handleSelectHomeFeature({ tab: 'style', styleMode: 'ai', label: 'AI 画风重绘' })}
+                >
+                  <div className="h5-bento-top">
+                    <span className="h5-bento-icon-box"><IconPalette size={16} /></span>
+                    <span className="h5-entry-arrow"><IconArrowRight size={13} /></span>
+                  </div>
+                  <h3>AI 画风重绘</h3>
+                  <p>东方故事 · 治愈吉卜力 · 软萌泥塑</p>
+                </button>
+
+                <button
+                  type="button"
+                  className="h5-bento-card h5-entry-card"
+                  onClick={() => handleSelectHomeFeature({ tab: 'cover', label: '爆款封面大片' })}
+                >
                   <div className="h5-bento-top">
                     <span className="h5-bento-icon-box"><IconLayoutTemplate size={16} /></span>
-                    <span className="h5-bento-step">STEP 03</span>
+                    <span className="h5-entry-arrow"><IconArrowRight size={13} /></span>
                   </div>
-                  <h3>3D 巨幕标题大片</h3>
-                  <p>AI 识别主体前景遮挡大字，6 款大刊封面版式 + 自由荧光手绘涂鸦</p>
-                </div>
+                  <h3>爆款封面大片</h3>
+                  <p>3 款精选封面版式 · 3D 穿插大字</p>
+                </button>
 
-                <div className="h5-bento-card">
+                <button
+                  type="button"
+                  className="h5-bento-card h5-entry-card"
+                  onClick={() => handleSelectHomeFeature({ tab: 'copy', label: 'AI 爆款文案' })}
+                >
                   <div className="h5-bento-top">
                     <span className="h5-bento-icon-box"><IconFeather size={16} /></span>
-                    <span className="h5-bento-step">STEP 04</span>
+                    <span className="h5-entry-arrow"><IconArrowRight size={13} /></span>
                   </div>
-                  <h3>多模态爆款文案</h3>
-                  <p>融合画面细节与真实地点，生成 3 套小红书高互动标题、正文与标签</p>
-                </div>
+                  <h3>AI 爆款文案</h3>
+                  <p>识图 + EXIF 自动撰写 3 套笔记</p>
+                </button>
               </div>
             </div>
           </div>
@@ -3706,30 +3493,19 @@ function App() {
             <button
               type="button"
               className="h5-cta-primary"
-              onClick={() => {
-                setShowWelcome(false);
-                setActiveTab('photos');
-              }}
+              onClick={() => fileInputRef.current?.click()}
             >
-              <span>进入创作工作台</span>
-              <IconArrowRight size={17} />
+              <IconImagePlus size={17} />
+              <span>从相册选图开始</span>
             </button>
             <div className="h5-welcome-subactions">
-              <button
-                type="button"
-                className="h5-cta-ghost"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <IconImagePlus size={15} />
-                <span>从相册选图</span>
-              </button>
               <button
                 type="button"
                 className="h5-cta-demo"
                 onClick={handleLoadDemoPhoto}
               >
                 <IconSparkles size={15} />
-                <span>载入示例大片</span>
+                <span>载入示例大片体验</span>
               </button>
             </div>
           </div>
@@ -3768,11 +3544,10 @@ function App() {
               <div className="h5-brand-titles">
                 <h1>你拍照我生文</h1>
                 <span>
-                  {activeTab === 'photos' && '1/5 · 选图与元数据'}
-                  {activeTab === 'edit' && '2/5 · 智能修图'}
-                  {activeTab === 'style' && '3/5 · 胶片暗房与画风'}
-                  {activeTab === 'cover' && '4/5 · 封面大片'}
-                  {activeTab === 'copy' && '5/5 · 爆款文案'}
+                  {activeTab === 'photos' && '1/4 · 选图与元数据'}
+                  {activeTab === 'style' && '2/4 · 胶片暗房与画风'}
+                  {activeTab === 'cover' && '3/4 · 封面大片'}
+                  {activeTab === 'copy' && '4/4 · 爆款文案'}
                 </span>
               </div>
             </div>
@@ -3907,12 +3682,10 @@ function App() {
                     )
                   ) : (
                     <span>
-                      {editLivePreviewUri
-                        ? '实时修图预览'
-                        : (activeImage.activeStyleLabel ||
-                          (activeImage.activeStyle
-                            ? (styleNameBadgeMap[activeImage.activeStyle] || '已重绘')
-                            : (activeImage.editTag || '原始实拍图')))}
+                      {activeImage.activeStyleLabel ||
+                        (activeImage.activeStyle
+                          ? (styleNameBadgeMap[activeImage.activeStyle] || '已重绘')
+                          : '原始实拍图')}
                     </span>
                   )}
                 </div>
@@ -3926,8 +3699,7 @@ function App() {
 
                 {/* Press-and-hold Original Comparison Button */}
                 {activePreviewTab === 'styled' &&
-                  (activeImage.styledSrc || editLivePreviewUri || (activeImage.originalSrc && activeImage.originalSrc !== activeImage.src)) &&
-                  !(activeTab === 'edit' && editSubTab === 'erase' && isEraseBrushMode) && (
+                  (activeImage.styledSrc || (activeImage.originalSrc && activeImage.originalSrc !== activeImage.src)) && (
                   <button
                     type="button"
                     className={`spk-compare-btn ${isComparingOriginal ? 'active' : ''}`}
@@ -3971,48 +3743,16 @@ function App() {
                     <div className="spinner" />
                   )
                 ) : (
-                  <div
-                    className="h5-canvas-img-wrap"
-                    style={activeTab === 'edit' && editSubTab === 'bokeh' && isBokehTapFocusActive ? { cursor: 'crosshair' } : undefined}
-                    onClick={(e) => {
-                      if (activeTab !== 'edit' || editSubTab !== 'bokeh' || !isBokehTapFocusActive) return;
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      if (!rect.width || !rect.height) return;
-                      const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-                      const y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
-                      setBokehFocusPoint({ x, y });
-                    }}
-                  >
+                  <div className="h5-canvas-img-wrap">
                     <img
-                      ref={eraseImgRef}
                       src={
                         isComparingOriginal
                           ? (activeImage.originalSrc || activeImage.src)
-                          : (editLivePreviewUri || activeImage.styledSrc || activeImage.src)
+                          : (activeImage.styledSrc || activeImage.src)
                       }
                       alt="Styled Preview"
                       className="h5-stage-img"
                     />
-                    {activeTab === 'edit' && editSubTab === 'erase' && isEraseBrushMode && (
-                      <canvas
-                        ref={eraseCanvasRef}
-                        onPointerDown={handleErasePointerDown}
-                        onPointerMove={handleErasePointerMove}
-                        onPointerUp={handleErasePointerUp}
-                        onPointerLeave={handleErasePointerUp}
-                        onPointerCancel={handleErasePointerUp}
-                        className="h5-erase-brush-canvas"
-                      />
-                    )}
-                    {activeTab === 'edit' && editSubTab === 'bokeh' && isBokehTapFocusActive && (
-                      <div
-                        className="h5-focus-reticle"
-                        style={{
-                          left: `${bokehFocusPoint.x * 100}%`,
-                          top: `${bokehFocusPoint.y * 100}%`
-                        }}
-                      />
-                    )}
                   </div>
                 )}
 
@@ -4124,6 +3864,15 @@ function App() {
                   </div>
                 </div>
 
+                {uploadedImages.length === 0 && selectedEntryTarget && (
+                  <div className="h5-target-feature-banner">
+                    <span>
+                      <IconSparkles size={15} />
+                      <span>已选功能：{selectedEntryTarget.label} · 上传照片后自动进入</span>
+                    </span>
+                  </div>
+                )}
+
                 {uploadedImages.length < 4 && (
                   <div
                     className="h5-upload-dropzone"
@@ -4183,44 +3932,6 @@ function App() {
               </div>
             )}
 
-            {/* TAB 2: AI & BASIC IMAGE EDITING WORKBENCH */}
-            {uploadedImages.length > 0 && activeImage && activeTab === 'edit' && (
-              <ImageEditPanel
-                activeImage={activeImage}
-                activeIdx={activeIdx}
-                apiBase={API_BASE}
-                subTab={editSubTab}
-                onChangeSubTab={setEditSubTab}
-                hasSubjectMask={Boolean(outlineMasks[activeIdx])}
-                onRequestSubjectMask={ensurePortraitMaskForEdit}
-                isDetectingMask={isDetectingOutline}
-                bokehFocusPoint={bokehFocusPoint}
-                isBokehTapFocusActive={isBokehTapFocusActive}
-                onSetBokehTapFocusActive={setIsBokehTapFocusActive}
-                isEraseBrushMode={isEraseBrushMode}
-                onSetEraseBrushMode={setIsEraseBrushMode}
-                eraseBrushSize={eraseBrushSize}
-                onSetEraseBrushSize={setEraseBrushSize}
-                eraseBrushStrokes={eraseBrushStrokes}
-                onUndoEraseStroke={() => setEraseBrushStrokes((prev) => prev.slice(0, -1))}
-                onClearEraseStrokes={() => setEraseBrushStrokes([])}
-                onSetLivePreview={setEditLivePreviewUri}
-                onCommitEdit={commitImageEdit}
-                onUndoEdit={handleUndoImageEdit}
-                onResetOriginal={handleResetImageToOriginal}
-                onStartLoading={(label) => {
-                  setIsLoading(true);
-                  setAiOperationName(label || 'AI 正在处理图像');
-                }}
-                onStopLoading={() => {
-                  setIsLoading(false);
-                  setAiOperationName('');
-                }}
-                onError={setErrorMsg}
-                onToast={showToast}
-              />
-            )}
-
             {/* TAB 2: SPEKTRALAB FILM DARKROOM & AI ART STYLE TRANSFER */}
             {uploadedImages.length > 0 && activeImage && activeTab === 'style' && (
               <>
@@ -4269,7 +3980,7 @@ function App() {
                       <IconPalette size={17} />
                       <span>画风重绘</span>
                     </h2>
-                    <p className="h5-panel-desc">点击任意画风即可对已勾选的 <strong>{selectedBatchCount}</strong> 张照片同步重绘并叠加徕卡白边水印</p>
+                    <p className="h5-panel-desc">精选 3 款高人气艺术画风 · 对已勾选的 <strong>{selectedBatchCount}</strong> 张照片同步重绘并叠加白边水印</p>
                   </div>
                   {activeImage.styledSrc && (
                     <button
@@ -4283,121 +3994,63 @@ function App() {
                   )}
                 </div>
 
-                {/* Category 1: Oriental Aesthetics */}
-                <div className="h5-style-group">
-                  <div className="h5-group-label-row">
-                    <span className="h5-group-title">东方国风意境</span>
-                    <span className="h5-group-tag gold">建筑 / 风景特调</span>
-                  </div>
-
-                  <div className="h5-oriental-grid">
-                    {[
-                      {
-                        id: 'oriental-tale',
-                        icon: '🏮',
-                        name: '东方故事风',
-                        scene: '建筑',
-                        sceneColor: '#b45309',
-                        sceneBg: '#fef3c7',
-                        highlight: '暖象牙白 · 朱砂青蓝',
-                        desc: '现代建筑包裹暖调诗意留白'
-                      },
-                      {
-                        id: 'baimiao',
-                        icon: '✒️',
-                        name: '传统白描风',
-                        scene: '建筑',
-                        sceneColor: '#374151',
-                        sceneBg: '#f3f4f6',
-                        highlight: '极简墨线 · 书法韵律',
-                        desc: '纯粹工笔线条勾勒飞檐轮廓'
-                      },
-                      {
-                        id: 'qianjiang',
-                        icon: '🏔️',
-                        name: '浅绛山水风',
-                        scene: '风景',
-                        sceneColor: '#047857',
-                        sceneBg: '#d1fae5',
-                        highlight: '水墨为骨 · 赭石花青',
-                        desc: '文人画淡雅设色，清秀宁静'
-                      },
-                      {
-                        id: 'mogu',
-                        icon: '🪷',
-                        name: '没骨画风格',
-                        scene: '风景',
-                        sceneColor: '#0369a1',
-                        sceneBg: '#e0f2fe',
-                        highlight: '无骨晕染 · 晨雾温润',
-                        desc: '直接色彩渲染，如晨雾山峦'
-                      }
-                    ].map((s) => {
-                      const isActive = activeImage.activeStyle === s.id;
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          className={`h5-style-card oriental ${isActive ? 'active' : ''}`}
-                          disabled={isLoading}
-                          onClick={() => {
-                            setActivePreviewTab('styled');
-                            handleAIStyleTransfer(s.id);
-                          }}
-                        >
-                          <div className="h5-style-card-top">
-                            <span className="h5-style-emoji">{s.icon}</span>
-                            <span
-                              className="h5-style-scene"
-                              style={{ background: s.sceneBg, color: s.sceneColor }}
-                            >
-                              {s.scene}
-                            </span>
-                          </div>
+                <div className="h5-curated-style-grid">
+                  {[
+                    {
+                      id: 'cartoon',
+                      name: '治愈吉卜力',
+                      scene: '动画风',
+                      sceneColor: '#4338ca',
+                      sceneBg: '#eef2ff',
+                      highlight: '宫崎骏水彩光影 · 通透清澈',
+                      desc: '手绘动画电影质感，适合旅拍、街景与人像日常'
+                    },
+                    {
+                      id: 'clay',
+                      name: '软萌泥塑风',
+                      scene: '3D 黏土',
+                      sceneColor: '#be185d',
+                      sceneBg: '#fdf2f8',
+                      highlight: '立体定格手作 · 圆润软萌',
+                      desc: '3D 微缩泥塑定格动画质感，人物与物品趣味感拉满'
+                    },
+                    {
+                      id: 'oriental-tale',
+                      name: '东方故事风',
+                      scene: '国风插画',
+                      sceneColor: '#b45309',
+                      sceneBg: '#fef3c7',
+                      highlight: '暖象牙白 · 朱砂青蓝留白',
+                      desc: '现代建筑与山水人物融合的暖调诗意东方美学'
+                    }
+                  ].map((s) => {
+                    const isActive = activeImage.activeStyle === s.id;
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        className={`h5-style-card curated ${isActive ? 'active' : ''}`}
+                        disabled={isLoading}
+                        onClick={() => {
+                          setActivePreviewTab('styled');
+                          handleAIStyleTransfer(s.id);
+                        }}
+                      >
+                        <div className="h5-style-card-top">
                           <div className="h5-style-name">{s.name}</div>
-                          <div className="h5-style-hi">{s.highlight}</div>
-                          <div className="h5-style-desc">{s.desc}</div>
-                          {isActive && <span className="h5-style-check">✓</span>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Category 2: Pop & Film Styles */}
-                <div className="h5-style-group">
-                  <div className="h5-group-label-row">
-                    <span className="h5-group-title">经典潮流画风</span>
-                    <span className="h5-group-tag">人像 / 日常百搭</span>
-                  </div>
-
-                  <div className="h5-pop-grid">
-                    {[
-                      { id: 'cartoon', icon: '🎨', name: '治愈吉卜力', desc: '宫崎骏水彩光影', gradient: 'linear-gradient(135deg, #4f46e5, #6366f1)' },
-                      { id: 'clay', icon: '🧸', name: '软萌泥塑风', desc: '3D定格黏土质感', gradient: 'linear-gradient(135deg, #ec4899, #d946ef)' },
-                      { id: 'japanese-film', icon: '🎞️', name: '日式胶片风', desc: '富士颗粒复古感', gradient: 'linear-gradient(135deg, #d97706, #92400e)' }
-                    ].map((s) => {
-                      const isActive = activeImage.activeStyle === s.id;
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          className={`h5-pop-card ${isActive ? 'active' : ''}`}
-                          style={{ background: s.gradient }}
-                          disabled={isLoading}
-                          onClick={() => {
-                            setActivePreviewTab('styled');
-                            handleAIStyleTransfer(s.id);
-                          }}
-                        >
-                          <span className="h5-pop-icon">{s.icon}</span>
-                          <span className="h5-pop-name">{s.name}</span>
-                          <span className="h5-pop-desc">{s.desc}</span>
-                          {isActive && <span className="h5-pop-active-dot">✓</span>}
-                        </button>
-                      );
-                    })}
-                  </div>
+                          <span
+                            className="h5-style-scene"
+                            style={{ background: s.sceneBg, color: s.sceneColor }}
+                          >
+                            {s.scene}
+                          </span>
+                        </div>
+                        <div className="h5-style-hi">{s.highlight}</div>
+                        <div className="h5-style-desc">{s.desc}</div>
+                        {isActive && <span className="h5-style-check">✓</span>}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
                 )}
@@ -4413,7 +4066,7 @@ function App() {
                       <IconLayoutTemplate size={17} />
                       <span>爆款封面标题图</span>
                     </h2>
-                    <p className="h5-panel-desc">6 款高点击率封面版式 · 支持 AI 主体前景 3D 穿插大字</p>
+                    <p className="h5-panel-desc">3 款精选高点击率封面版式 · 支持 AI 主体前景 3D 穿插大字</p>
                   </div>
                   <button
                     type="button"
@@ -4452,17 +4105,14 @@ function App() {
                   })}
                 </div>
 
-                {/* Sub-tab 1: 6 Cover Templates & AI Candidates */}
+                {/* Sub-tab 1: 3 Cover Templates & AI Candidates */}
                 {coverSubTab === 'template' && (
                   <div className="h5-subtab-content">
                     <div className="h5-cover-style-grid">
                       {[
                         { id: 'giant', name: '巨幕穿插', desc: '44%巨字·人物遮挡', Icon: IconLayers },
-                        { id: 'cinema', name: '电影大片', desc: '克莱因蓝·大刊感', Icon: IconClapperboard },
-                        { id: 'collage', name: '撞色拼贴', desc: '牛油果绿·纸带风', Icon: IconPalette },
-                        { id: 'magazine', name: '杂志速报', desc: '荧光黄标·暗角感', Icon: IconCamera },
-                        { id: 'minimal', name: '极简质感', desc: '毛玻璃卡·呼吸留白', Icon: IconLayoutTemplate },
-                        { id: 'sticker', name: '潮酷贴纸', desc: '斜角徽章·荧光条', Icon: IconSparkles }
+                        { id: 'magazine', name: '杂志速报', desc: '高反差大刊·吸睛标题', Icon: IconCamera },
+                        { id: 'minimal', name: '极简质感', desc: '毛玻璃卡·呼吸留白', Icon: IconLayoutTemplate }
                       ].map((s) => {
                         const IconComp = s.Icon;
                         return (
@@ -5093,27 +4743,10 @@ function App() {
 
             <button
               type="button"
-              className={`h5-dock-tab ${activeTab === 'edit' ? 'active' : ''}`}
-              onClick={() => {
-                if (uploadedImages.length === 0) {
-                  showToast('请先上传或载入示例照片');
-                  setActiveTab('photos');
-                  return;
-                }
-                setActiveTab('edit');
-                setActivePreviewTab('styled');
-              }}
-            >
-              <span className="dock-icon"><IconWand size={20} /></span>
-              <span className="dock-label">修图</span>
-              {activeImage?.editTag && <span className="dock-dot" />}
-            </button>
-
-            <button
-              type="button"
               className={`h5-dock-tab ${activeTab === 'style' ? 'active' : ''}`}
               onClick={() => {
                 if (uploadedImages.length === 0) {
+                  setSelectedEntryTarget({ tab: 'style', label: '胶片暗房与画风' });
                   showToast('请先上传或载入示例照片');
                   setActiveTab('photos');
                   return;
@@ -5132,6 +4765,7 @@ function App() {
               className={`h5-dock-tab ${activeTab === 'cover' ? 'active' : ''}`}
               onClick={() => {
                 if (uploadedImages.length === 0) {
+                  setSelectedEntryTarget({ tab: 'cover', label: '爆款封面大片' });
                   showToast('请先上传或载入示例照片');
                   setActiveTab('photos');
                   return;
@@ -5149,6 +4783,7 @@ function App() {
               className={`h5-dock-tab ${activeTab === 'copy' ? 'active' : ''}`}
               onClick={() => {
                 if (uploadedImages.length === 0) {
+                  setSelectedEntryTarget({ tab: 'copy', label: 'AI 爆款文案' });
                   showToast('请先上传或载入示例照片');
                   setActiveTab('photos');
                   return;
