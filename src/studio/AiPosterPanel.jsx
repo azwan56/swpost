@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { runCloudJob } from '../utils/cloudJob.js';
 import {
   IconBookOpen,
   IconClapperboard,
@@ -89,24 +90,18 @@ export function AiPosterPanel({
     try {
       const baseSrc = activeImage.styledSrc || activeImage.src;
       const prepared = await prepareImage(baseSrc, 1500);
-      const res = await fetch(`${apiBase}/api/ai/generate-poster`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          image: prepared.dataUrl,
-          width: prepared.width,
-          height: prepared.height,
-          posterStyle,
-          tag: coverTag,
-          title: coverTitle,
-          subtitle: coverSubtitle,
-          extraNotes,
-          exifText: formatExifStamp(),
-          targetAspect
-        })
+      const data = await runCloudJob(apiBase, 'generate-poster', {
+        image: prepared.dataUrl,
+        width: prepared.width,
+        height: prepared.height,
+        posterStyle,
+        tag: coverTag,
+        title: coverTitle,
+        subtitle: coverSubtitle,
+        extraNotes,
+        exifText: formatExifStamp(),
+        targetAspect
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'AI 大刊封面直出失败');
 
       onSetAiPosterUri(data.image);
       onToast('✨ AI 原生排版大片封面已生成！');

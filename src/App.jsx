@@ -2,9 +2,9 @@ import React, { useState, useRef, useEffect } from 'react';
 import piexif from 'piexifjs';
 import ExifReader from 'exifreader';
 import { FilmDarkroomPanel } from './spektra/FilmDarkroomPanel.jsx';
-import { SPEKTRA_UI_DEFAULTS } from './spektra/defaults.js';
+import { SPEKTRA_UI_DEFAULTS, SPEKTRA_DEFAULT_EXPORT_EDGE } from './spektra/defaults.js';
 import { isRawFile, decodeRawFile } from './spektra/rawDecoder.js';
-import { renderSpektraImage } from './spektra/spektraClient.js';
+import { runCloudJob } from './utils/cloudJob.js';
 import './spektra/spektra.css';
 import { AiPosterPanel } from './studio/AiPosterPanel.jsx';
 import './studio/studio.css';
@@ -445,6 +445,7 @@ function App() {
   const currentStrokeRef = useRef(null);
   const spektraLiveTimerRef = useRef(null);
   const spektraPreviewReqIdRef = useRef(0);
+  const spektraPreviewAbortRef = useRef(null);
 
   // Helper: Dynamically load MediaPipe SelfieSegmentation from CDN
   const loadMediaPipe = () => {
@@ -663,19 +664,13 @@ function App() {
     try {
       const actualSrc = target.styledSrc || target.src;
       const compressed = await resizeImageBase64(actualSrc, 1440, 0.9);
-      const res = await fetch(`${API_BASE}/api/ai/cutout`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          image: compressed,
-          width: target.width,
-          height: target.height,
-          mode: 'subject_mask',
-          subjectHint
-        })
+      const data = await runCloudJob(API_BASE, 'cutout', {
+        image: compressed,
+        width: target.width,
+        height: target.height,
+        mode: 'subject_mask',
+        subjectHint
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '万物透明抠图失败');
 
       const cutImg = new Image();
       await new Promise((resolve, reject) => {
@@ -727,20 +722,14 @@ function App() {
     try {
       const actualSrc = target.styledSrc || target.src;
       const compressed = await resizeImageBase64(actualSrc, 1440, 0.9);
-      const res = await fetch(`${API_BASE}/api/ai/cutout`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          image: compressed,
-          width: target.width,
-          height: target.height,
-          mode: 'sticker',
-          subjectHint: cutoutSubjectHint,
-          stickerStyle: nextStyle
-        })
+      const data = await runCloudJob(API_BASE, 'cutout', {
+        image: compressed,
+        width: target.width,
+        height: target.height,
+        mode: 'sticker',
+        subjectHint: cutoutSubjectHint,
+        stickerStyle: nextStyle
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '贴纸生成失败');
 
       setGeneratedStickers((prev) => ({
         ...prev,
@@ -1266,25 +1255,12 @@ function App() {
           originalHeight = dims.h;
         }
 
-        const res = await fetch(`${API_BASE}/api/ai/style-transfer`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            image: compressedImage,
-            style: styleName,
-            width: originalWidth,
-            height: originalHeight
-          })
+        const result = await runCloudJob(API_BASE, 'style-transfer', {
+          image: compressedImage,
+          style: styleName,
+          width: originalWidth,
+          height: originalHeight
         });
-
-        if (!res.ok) {
-          const errData = await res.json();
-          throw new Error(errData.error || '风格化重绘失败');
-        }
-
-        const result = await res.json();
         
         // Draw premium Leica-style visual watermark on the canvas before updating styledSrc
         const watermarkedImage = await applyVisualWatermark(result.image, styleName, result.model, targetImage.exif);
@@ -1328,6 +1304,10 @@ function App() {
   const restoreToOriginal = () => {
     clearTimeout(spektraLiveTimerRef.current);
     spektraPreviewReqIdRef.current += 1;
+    if (spektraPreviewAbortRef.current) {
+      spektraPreviewAbortRef.current.abort();
+      spektraPreviewAbortRef.current = null;
+    }
     let targets = uploadedImages.filter(img => img.selected !== false);
     if (targets.length === 0) {
       targets = [uploadedImages[activeIdx]].filter(Boolean);
@@ -1363,38 +1343,36 @@ function App() {
     setAiPosterUri('');
   }, [activeIdx, coverImageIdx]);
 
-  // Shared helper: develop a single photo via SpektraLab (handles full-sensor RAW upgrade for HD export)
-  const developSingleSpektraTarget = async (targetImage, paramsSnapshot, targetEdge, frameOffset = 0) => {
+  // Shared helper: develop a single photo via Cloud SpektraLab job queue (resumable across app/tab switches)
+  const developSingleSpektraTarget = async (
+    targetImage,
+    paramsSnapshot,
+    targetEdge = SPEKTRA_DEFAULT_EXPORT_EDGE,
+    _frameOffset = 0,
+    { signal } = {}
+  ) => {
     const useAiInput = paramsSnapshot.sourceType === 'ai' && targetImage.aiRawSrc;
-    let activeRawData = useAiInput ? null : (targetImage.rawData || null);
-
-    if (
-      !useAiInput &&
-      targetImage.isRaw &&
-      targetImage.file &&
-      targetEdge > Math.max(activeRawData?.width || 0, activeRawData?.height || 0) &&
-      !activeRawData?.isFullRaw
-    ) {
-      const fullDecoded = await decodeRawFile(targetImage.file, {
-        full: true,
-        baseUrl: import.meta.env.BASE_URL || '/'
-      });
-      activeRawData = fullDecoded.rawData;
-    }
-
     const inputSrc = useAiInput ? targetImage.aiRawSrc : targetImage.src;
-    const res = await renderSpektraImage(inputSrc, paramsSnapshot, targetImage.exif, {
-      maxEdge: targetEdge,
-      frameOffset,
-      rawData: activeRawData
-    });
+    const preparedImage = await resizeImageBase64(inputSrc, targetEdge, 0.92);
 
-    let finalImage = res.dataUrl;
+    const res = await runCloudJob(
+      API_BASE,
+      'spektra',
+      {
+        image: preparedImage,
+        film: paramsSnapshot.film,
+        paper: paramsSnapshot.paper,
+        maxEdge: targetEdge
+      },
+      { signal }
+    );
+
+    let finalImage = res.image;
     if (!paramsSnapshot.border && paramsSnapshot.withLeicaWatermark) {
       finalImage = await applyVisualWatermark(
-        res.dataUrl,
+        res.image,
         paramsSnapshot.film,
-        'SpektraLab Spectral',
+        'SpektraLab Cloud',
         targetImage.exif
       );
     }
@@ -1403,19 +1381,31 @@ function App() {
       finalImage,
       filmLabel: res.filmLabel,
       renderedEdge: res.renderedMaxEdge || targetEdge,
-      upgradedRawData: activeRawData && activeRawData !== targetImage.rawData ? activeRawData : null
+      upgradedRawData: null
     };
   };
 
-  // Live preview SpektraLab film simulation / edge perforations / date back on active image
+  // Live preview cloud SpektraLab film simulation on active image
   const triggerLiveSpektraPreview = async (nextParams, targetImage) => {
     if (!targetImage) return;
+    if (spektraPreviewAbortRef.current) {
+      spektraPreviewAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    spektraPreviewAbortRef.current = controller;
+
     const reqId = ++spektraPreviewReqIdRef.current;
     setIsRenderingSpektra(true);
     setErrorMsg('');
 
     try {
-      const result = await developSingleSpektraTarget(targetImage, nextParams, 1600, 0);
+      const result = await developSingleSpektraTarget(
+        targetImage,
+        nextParams,
+        SPEKTRA_DEFAULT_EXPORT_EDGE,
+        0,
+        { signal: controller.signal }
+      );
       if (reqId !== spektraPreviewReqIdRef.current) return;
 
       const targetIdx = uploadedImages.findIndex((img) => img.id === targetImage.id);
@@ -1444,13 +1434,17 @@ function App() {
         });
       }
     } catch (err) {
+      if (err?.name === 'AbortError') return;
       if (reqId === spektraPreviewReqIdRef.current) {
         console.error('[SpektraPreview]', err);
-        setErrorMsg(`胶片显影预览失败: ${err.message}`);
+        setErrorMsg(`云端胶片显影预览失败: ${err.message}`);
       }
     } finally {
       if (reqId === spektraPreviewReqIdRef.current) {
         setIsRenderingSpektra(false);
+        if (spektraPreviewAbortRef.current === controller) {
+          spektraPreviewAbortRef.current = null;
+        }
       }
     }
   };
@@ -1458,10 +1452,6 @@ function App() {
   const handleUpdateSpektraParams = (patch) => {
     const nextParams = { ...spektraParams, ...patch };
     setSpektraParams(nextParams);
-    const keys = Object.keys(patch);
-    if (keys.length === 1 && keys[0] === 'exportMaxEdge') {
-      return;
-    }
     setActivePreviewTab('styled');
     const target = uploadedImages[activeIdx];
     if (!target) return;
@@ -1479,12 +1469,16 @@ function App() {
     }
     if (targets.length === 0) return;
 
-    const targetEdge = spektraParams.exportMaxEdge || 3600;
+    const targetEdge = SPEKTRA_DEFAULT_EXPORT_EDGE;
     clearTimeout(spektraLiveTimerRef.current);
     spektraPreviewReqIdRef.current += 1;
+    if (spektraPreviewAbortRef.current) {
+      spektraPreviewAbortRef.current.abort();
+      spektraPreviewAbortRef.current = null;
+    }
     setIsBatchSpektra(true);
     setIsLoading(true);
-    setAiOperationName(`SpektraLab 物理胶片冲印 ${targetEdge}px (${targets.length}张)`);
+    setAiOperationName(`云端物理胶片冲印 (${targets.length}张)`);
     setErrorMsg('');
     setActivePreviewTab('styled');
 
@@ -1500,14 +1494,7 @@ function App() {
           styledSrc: result.finalImage,
           activeStyle: `spektra:${spektraParams.film}`,
           activeStyleLabel: result.filmLabel,
-          spektraRenderedEdge: result.renderedEdge,
-          ...(result.upgradedRawData
-            ? {
-                rawData: result.upgradedRawData,
-                width: result.upgradedRawData.width,
-                height: result.upgradedRawData.height
-              }
-            : {})
+          spektraRenderedEdge: result.renderedEdge
         });
 
         const idx = uploadedImages.findIndex((img) => img.id === target.id);
@@ -1529,10 +1516,10 @@ function App() {
         });
       }
 
-      showToast(`🎞️ 已完成 ${targets.length} 张照片的 ${targetEdge}px 高清暗房冲印！`);
+      showToast(`🎞️ 已完成 ${targets.length} 张照片的云端高清暗房冲印！`);
     } catch (err) {
       console.error('[SpektraBatch]', err);
-      setErrorMsg(`胶片冲印失败: ${err.message}`);
+      setErrorMsg(`云端胶片冲印失败: ${err.message}`);
     } finally {
       setIsBatchSpektra(false);
       setIsLoading(false);
@@ -1540,10 +1527,10 @@ function App() {
     }
   };
 
-  // Ensure export / long-press save uses full exportMaxEdge rather than 1600px live preview
+  // Ensure export / long-press save uses unified default cloud precision
   const ensureHighResSpektraImage = async (targetImage, frameOffset = 0) => {
     if (!targetImage) return '';
-    const targetEdge = spektraParams.exportMaxEdge || 3600;
+    const targetEdge = SPEKTRA_DEFAULT_EXPORT_EDGE;
     const origLong = Math.max(targetImage.width || 0, targetImage.height || 0);
     const alreadyFullNative = !targetImage.isRaw && origLong > 0 && origLong <= (targetImage.spektraRenderedEdge || 0);
     if (!targetImage.spektraApplied || alreadyFullNative || (targetImage.spektraRenderedEdge || 0) >= targetEdge) {
@@ -1551,7 +1538,7 @@ function App() {
     }
 
     setIsLoading(true);
-    setAiOperationName(`正在生成 ${targetEdge}px 超清胶片成片`);
+    setAiOperationName('正在云端生成高清胶片成片');
     try {
       const result = await developSingleSpektraTarget(targetImage, spektraParams, targetEdge, frameOffset);
       setUploadedImages((prev) =>
@@ -1563,14 +1550,7 @@ function App() {
                 activeStyle: `spektra:${spektraParams.film}`,
                 activeStyleLabel: result.filmLabel,
                 spektraApplied: true,
-                spektraRenderedEdge: result.renderedEdge,
-                ...(result.upgradedRawData
-                  ? {
-                      rawData: result.upgradedRawData,
-                      width: result.upgradedRawData.width,
-                      height: result.upgradedRawData.height
-                    }
-                  : {})
+                spektraRenderedEdge: result.renderedEdge
               }
             : img
         )
@@ -1615,27 +1595,14 @@ function App() {
         };
       });
 
-      const res = await fetch(`${API_BASE}/api/ai/generate-copy`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          style: selectedStyle,
-          customTopic: customCopyStyle.trim(),
-          keywords: copyKeywords,
-          images: compressedImagesForCopy,
-          exifList: exifDataList,
-          visualDescriptions: cachedVisualDescriptions
-        })
+      const result = await runCloudJob(API_BASE, 'generate-copy', {
+        style: selectedStyle,
+        customTopic: customCopyStyle.trim(),
+        keywords: copyKeywords,
+        images: compressedImagesForCopy,
+        exifList: exifDataList,
+        visualDescriptions: cachedVisualDescriptions
       });
-
-      if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.error || '文案生成失败');
-      }
-
-      const result = await res.json();
       if (result.visualDescriptions) {
         setCachedVisualDescriptions(result.visualDescriptions);
       }
@@ -1696,24 +1663,13 @@ function App() {
     setErrorMsg('');
 
     try {
-      const res = await fetch(`${API_BASE}/api/ai/generate-cover-titles`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          style: copyStyle === '自由定义' && customCopyStyle.trim() ? customCopyStyle.trim() : copyStyle,
-          keywords: copyKeywords,
-          noteTitle: aiTitle,
-          noteBody: aiBody,
-          visualDescriptions: cachedVisualDescriptions
-        })
+      const data = await runCloudJob(API_BASE, 'generate-cover-titles', {
+        style: copyStyle === '自由定义' && customCopyStyle.trim() ? customCopyStyle.trim() : copyStyle,
+        keywords: copyKeywords,
+        noteTitle: aiTitle,
+        noteBody: aiBody,
+        visualDescriptions: cachedVisualDescriptions
       });
-
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || '生成封面标题失败');
-      }
-
-      const data = await res.json();
       if (data.coverOptions && data.coverOptions.length > 0) {
         setCoverCandidates(data.coverOptions);
         const firstCover = data.coverOptions[0];
@@ -3645,7 +3601,7 @@ function App() {
             <div className="h5-loading-card">
               <div className="spinner" />
               <div className="h5-loading-title">{aiOperationName || 'AI 正在创作中'}...</div>
-              <div className="h5-loading-sub">请稍候，正在为您生成高清视觉大片</div>
+              <div className="h5-loading-sub">云端算力持续运算中 · 切换界面或切回微信不会中断任务</div>
             </div>
           </div>
         )}

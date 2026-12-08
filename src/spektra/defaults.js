@@ -67,6 +67,8 @@ export const SPEKTRA_FULL_WIRE_DEFAULTS = {
   border: false
 };
 
+export const SPEKTRA_DEFAULT_EXPORT_EDGE = 2048;
+
 export const SPEKTRA_UI_DEFAULTS = {
   film: 'kodak_portra_400',
   paper: 'kodak_portra_endura',
@@ -80,7 +82,7 @@ export const SPEKTRA_UI_DEFAULTS = {
   grain: 25,
   halation: 15,
   vignette: 10,
-  exportMaxEdge: 3600, // 2400 | 3600 | 6000
+  exportMaxEdge: SPEKTRA_DEFAULT_EXPORT_EDGE,
   border: false,
   edgeFormat: '135',
   edgeOrientation: 'auto', // 'auto' | 'horizontal' | 'vertical'
