@@ -11,6 +11,7 @@ import {
 import { SPEKTRA_UI_DEFAULTS } from './defaults.js';
 import { EDGE_FORMATS, parseExifDateParts, resolveStampText } from './presentation.js';
 import { initSpektraEngine, subscribeEngineStatus } from './spektraClient.js';
+import { IconCalendar, IconFilm, IconFrame, IconRotateCcw } from '../components/Icons.jsx';
 
 export function FilmDarkroomPanel({
   params,
@@ -78,11 +79,11 @@ export function FilmDarkroomPanel({
   };
 
   const engineBadge = (() => {
-    if (engineStatus === 'wasm') return { text: '⚡ SpektraLab C++ WASM', cls: 'ready' };
-    if (engineStatus === 'js-spectral') return { text: '🔬 81波段光谱引擎', cls: 'ready' };
-    if (engineStatus === 'loading') return { text: '⏳ 正在加载光谱引擎…', cls: 'loading' };
-    if (engineStatus === 'error') return { text: '⚠️ 切换备用光谱模式', cls: 'warn' };
-    return { text: '🎞️ SpektraLab 暗房', cls: 'loading' };
+    if (engineStatus === 'wasm') return { text: 'SpektraLab WASM', cls: 'ready' };
+    if (engineStatus === 'js-spectral') return { text: '81波段光谱引擎', cls: 'ready' };
+    if (engineStatus === 'loading') return { text: '正在加载光谱引擎…', cls: 'loading' };
+    if (engineStatus === 'error') return { text: '备用光谱模式', cls: 'warn' };
+    return { text: 'SpektraLab 暗房', cls: 'loading' };
   })();
 
   return (
@@ -90,10 +91,13 @@ export function FilmDarkroomPanel({
       <div className="h5-panel-header">
         <div>
           <div className="spk-title-row">
-            <h2 className="h5-panel-title">🎞️ SpektraLab 物理胶片暗房</h2>
+            <h2 className="h5-panel-title">
+              <IconFilm size={17} />
+              <span>物理胶片暗房</span>
+            </h2>
             <span className={`spk-engine-pill ${engineBadge.cls}`}>{engineBadge.text}</span>
             {activeImage?.isRaw && (
-              <span className="spk-raw-pill">🔬 16位线性 RAW 无损管线</span>
+              <span className="spk-raw-pill">16位线性 RAW</span>
             )}
           </div>
           <p className="h5-panel-desc">
@@ -106,7 +110,8 @@ export function FilmDarkroomPanel({
             className="h5-mini-outline-btn"
             onClick={onRestoreOriginal}
           >
-            ↩️ 恢复原图
+            <IconRotateCcw size={13} />
+            <span>恢复原图</span>
           </button>
         )}
       </div>
@@ -114,19 +119,23 @@ export function FilmDarkroomPanel({
       {/* Sub-navigation inside Darkroom */}
       <div className="h5-subtab-bar">
         {[
-          { id: 'film', label: '🎞️ 胶片显影' },
-          { id: 'edge', label: `🖼️ 片边齿孔${params.border ? ' · 开' : ''}` },
-          { id: 'date', label: `🕒 日期后背${params.dateOn ? ' · 开' : ''}` }
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            className={`h5-subtab-pill ${subTab === tab.id ? 'active' : ''}`}
-            onClick={() => setSubTab(tab.id)}
-          >
-            {tab.label}
-          </button>
-        ))}
+          { id: 'film', label: '胶片显影', Icon: IconFilm },
+          { id: 'edge', label: `片边齿孔${params.border ? ' · 开' : ''}`, Icon: IconFrame },
+          { id: 'date', label: `日期后背${params.dateOn ? ' · 开' : ''}`, Icon: IconCalendar }
+        ].map((tab) => {
+          const IconComp = tab.Icon;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              className={`h5-subtab-pill ${subTab === tab.id ? 'active' : ''}`}
+              onClick={() => setSubTab(tab.id)}
+            >
+              <IconComp size={14} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* SUBTAB 1: FILM & PAPER SIMULATION */}
@@ -172,7 +181,7 @@ export function FilmDarkroomPanel({
           {/* Paper selection & quick tone controls */}
           <div className="spk-box">
             <div className="spk-box-row">
-              <span className="spk-label">🖨️ 冲印相纸</span>
+              <span className="spk-label">冲印相纸</span>
               <select
                 className="spk-select"
                 value={params.paper}
@@ -188,7 +197,7 @@ export function FilmDarkroomPanel({
             </div>
 
             <div className="spk-field-block" style={{ marginBottom: 10 }}>
-              <span className="spk-label">🎚️ 测光模式</span>
+              <span className="spk-label">测光模式</span>
               <div className="h5-pill-group">
                 {[
                   { id: 'auto', label: '智能自适应' },
@@ -209,7 +218,7 @@ export function FilmDarkroomPanel({
             </div>
 
             <div className="spk-sliders-header">
-              <span className="spk-label">🎛️ 暗房显影微调</span>
+              <span className="spk-label">暗房显影微调</span>
               <button
                 type="button"
                 className="spk-reset-link"
@@ -227,7 +236,7 @@ export function FilmDarkroomPanel({
                   })
                 }
               >
-                ↺ 恢复默认
+                恢复默认
               </button>
             </div>
 
@@ -269,7 +278,7 @@ export function FilmDarkroomPanel({
             <div className="h5-toggle-row">
               <div className="h5-toggle-info">
                 <div className="h5-toggle-title">
-                  <span>🎞️ 胶片片边、齿孔与片号</span>
+                  <span>胶片片边、齿孔与片号</span>
                   <span className="h5-mini-badge indigo">135 / 120</span>
                 </div>
                 <p>还原暗房扫描片门、齿孔排列、片基灰雾及实拍片边字</p>
@@ -288,7 +297,7 @@ export function FilmDarkroomPanel({
           {params.border && (
             <div className="spk-box spk-section-stack">
               <div className="spk-field-block">
-                <span className="spk-label">📐 胶片画幅与齿孔规格</span>
+                <span className="spk-label">胶片画幅与齿孔规格</span>
                 <div className="spk-format-grid">
                   {Object.values(EDGE_FORMATS).map((fmt) => (
                     <button
@@ -305,7 +314,7 @@ export function FilmDarkroomPanel({
               </div>
 
               <div className="spk-field-block">
-                <span className="spk-label">✂️ 画面比例与片条走向</span>
+                <span className="spk-label">画面比例与片条走向</span>
                 <div className="h5-pill-group">
                   {[
                     { id: 'keep', label: '保持原图比例' },
@@ -323,9 +332,9 @@ export function FilmDarkroomPanel({
                 </div>
                 <div className="h5-pill-group" style={{ marginTop: 6 }}>
                   {[
-                    { id: 'auto', label: '🔄 智能横竖' },
-                    { id: 'horizontal', label: '↔️ 上下齿孔' },
-                    { id: 'vertical', label: '↕️ 左右齿孔' }
+                    { id: 'auto', label: '智能横竖' },
+                    { id: 'horizontal', label: '上下齿孔' },
+                    { id: 'vertical', label: '左右齿孔' }
                   ].map((o) => (
                     <button
                       key={o.id}
@@ -364,8 +373,8 @@ export function FilmDarkroomPanel({
                     <span className="spk-label">齿孔底色</span>
                     <div className="h5-pill-group">
                       {[
-                        { id: 'white', label: '⬜ 扫描透白' },
-                        { id: 'black', label: '⬛ 暗房黑孔' }
+                        { id: 'white', label: '扫描透白' },
+                        { id: 'black', label: '暗房黑孔' }
                       ].map((h) => (
                         <button
                           key={h.id}
@@ -445,7 +454,7 @@ export function FilmDarkroomPanel({
             <div className="h5-toggle-row">
               <div className="h5-toggle-info">
                 <div className="h5-toggle-title">
-                  <span>🕒 胶片石英日期后背 (Date Back)</span>
+                  <span>胶片石英日期后背 (Date Back)</span>
                 </div>
                 <p>在胶片显影前通过光学曝光叠印橙红数码管日期，随胶片一起显影发光</p>
               </div>
@@ -465,8 +474,8 @@ export function FilmDarkroomPanel({
               <div className="spk-date-preview-bar">
                 <span className="spk-date-source-tag">
                   {params.dateSource === 'custom'
-                    ? '✏️ 自定义印字'
-                    : (exifDateInfo.fromExif ? '📅 已读取照片 EXIF 时间' : '📅 无 EXIF，使用今天日期')}
+                    ? '自定义印字'
+                    : (exifDateInfo.fromExif ? '已读取照片 EXIF 时间' : '无 EXIF，使用今天日期')}
                 </span>
                 <code className="spk-date-led-sample">{resolvedDatePreview}</code>
               </div>
@@ -475,8 +484,8 @@ export function FilmDarkroomPanel({
                 <span className="spk-label">日期来源</span>
                 <div className="h5-pill-group">
                   {[
-                    { id: 'exif', label: '📅 自动读取 EXIF' },
-                    { id: 'custom', label: '✏️ 自定义内容' }
+                    { id: 'exif', label: '自动读取 EXIF' },
+                    { id: 'custom', label: '自定义内容' }
                   ].map((src) => (
                     <button
                       key={src.id}
@@ -527,9 +536,9 @@ export function FilmDarkroomPanel({
                 <span className="spk-label">显示字体样式</span>
                 <div className="h5-pill-group">
                   {[
-                    { id: 'lcd', label: '🔢 七段数码管' },
-                    { id: 'dots', label: '⠿ 复古点阵' },
-                    { id: 'data', label: '📷 机背参数' }
+                    { id: 'lcd', label: '七段数码管' },
+                    { id: 'dots', label: '复古点阵' },
+                    { id: 'data', label: '机背参数' }
                   ].map((st) => (
                     <button
                       key={st.id}
@@ -547,10 +556,10 @@ export function FilmDarkroomPanel({
                 <span className="spk-label">曝光角落位置</span>
                 <div className="h5-pill-group">
                   {[
-                    { id: 'br', label: '↘️ 右下角' },
-                    { id: 'bl', label: '↙️ 左下角' },
-                    { id: 'tr', label: '↗️ 右上角' },
-                    { id: 'tl', label: '↖️ 左上角' }
+                    { id: 'br', label: '右下角' },
+                    { id: 'bl', label: '左下角' },
+                    { id: 'tr', label: '右上角' },
+                    { id: 'tl', label: '左上角' }
                   ].map((pos) => (
                     <button
                       key={pos.id}
@@ -607,8 +616,8 @@ export function FilmDarkroomPanel({
             <span className="spk-label">底片输入来源：</span>
             <div className="h5-pill-group">
               {[
-                { id: 'original', label: '📷 原始实拍图' },
-                { id: 'ai', label: '🎨 AI 重绘图' }
+                { id: 'original', label: '原始实拍图' },
+                { id: 'ai', label: 'AI 重绘图' }
               ].map((s) => (
                 <button
                   key={s.id}
@@ -635,12 +644,12 @@ export function FilmDarkroomPanel({
         )}
 
         <div className="spk-export-res-row">
-          <span className="spk-label">📐 导出分辨率</span>
+          <span className="spk-label">导出分辨率</span>
           <div className="h5-pill-group">
             {[
-              { val: 2400, label: '2400px 社交高清' },
-              { val: 3600, label: '3600px 超清冲印' },
-              { val: 6000, label: '6000px 原图级' }
+              { val: 2400, label: '2400px 高清' },
+              { val: 3600, label: '3600px 超清' },
+              { val: 6000, label: '6000px 原图' }
             ].map((opt) => (
               <button
                 key={opt.val}
@@ -661,11 +670,14 @@ export function FilmDarkroomPanel({
         disabled={isBatchProcessing}
         onClick={onBatchDevelop}
       >
-        {isBatchProcessing
-          ? '⏳ 正在高清冲印输出…'
-          : isRenderingPreview
-            ? '🔄 实时预览计算中 · 点击批量高清冲印'
-            : `🎞️ 高清冲印并应用到已选 (${selectedBatchCount} 张)`}
+        <IconFilm size={16} />
+        <span>
+          {isBatchProcessing
+            ? '正在高清冲印输出…'
+            : isRenderingPreview
+              ? '实时预览计算中 · 点击批量冲印'
+              : `高清冲印并应用到已选 (${selectedBatchCount} 张)`}
+        </span>
       </button>
     </div>
   );

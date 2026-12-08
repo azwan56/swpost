@@ -1,10 +1,19 @@
 import React, { useState } from 'react';
+import {
+  IconBookOpen,
+  IconClapperboard,
+  IconCoffee,
+  IconDownload,
+  IconRotateCcw,
+  IconSparkles,
+  IconStickyNote
+} from '../components/Icons.jsx';
 
 const POSTER_STYLES = [
-  { id: 'vogue-mag', icon: '📖', name: '时尚大刊', desc: '极简留白·高级穿插' },
-  { id: 'store-card', icon: '☕', name: '探店攻略卡', desc: '胶囊标签·指引小字' },
-  { id: 'cinema-3d', icon: '🎬', name: '电影立体字', desc: '光影融合·视觉冲击' },
-  { id: 'scrapbook-guide', icon: '📒', name: '手账攻略页', desc: '纸胶带·手写感笔记' }
+  { id: 'vogue-mag', icon: IconBookOpen, name: '时尚大刊', desc: '极简留白·高级穿插' },
+  { id: 'store-card', icon: IconCoffee, name: '探店攻略卡', desc: '胶囊标签·指引小字' },
+  { id: 'cinema-3d', icon: IconClapperboard, name: '电影立体字', desc: '光影融合·视觉冲击' },
+  { id: 'scrapbook-guide', icon: IconStickyNote, name: '手账攻略页', desc: '纸胶带·手写感笔记' }
 ];
 
 export function AiPosterPanel({
@@ -112,37 +121,41 @@ export function AiPosterPanel({
   return (
     <div className="h5-subtab-content studio-stack">
       <div className="studio-poster-banner">
-        <span>✨ Seedream 5.5 原生中文渲染 · 文字与照片光影/景深真实融合</span>
+        <IconSparkles size={15} />
+        <span>Seedream 5.5 原生中文渲染 · 文字与照片光影/景深真实融合</span>
       </div>
 
       <div className="studio-layout-grid">
-        {POSTER_STYLES.map((st) => (
-          <button
-            key={st.id}
-            type="button"
-            className={`studio-layout-card ${posterStyle === st.id ? 'active' : ''}`}
-            onClick={() => setPosterStyle(st.id)}
-          >
-            <span className="layout-icon">{st.icon}</span>
-            <strong>{st.name}</strong>
-            <span>{st.desc}</span>
-          </button>
-        ))}
+        {POSTER_STYLES.map((st) => {
+          const IconComp = st.icon;
+          return (
+            <button
+              key={st.id}
+              type="button"
+              className={`studio-layout-card ${posterStyle === st.id ? 'active' : ''}`}
+              onClick={() => setPosterStyle(st.id)}
+            >
+              <span className="layout-icon"><IconComp size={15} /></span>
+              <strong>{st.name}</strong>
+              <span>{st.desc}</span>
+            </button>
+          );
+        })}
       </div>
 
       <div className="h5-form-stack">
         <div className="h5-field">
-          <label>🏷️ 栏目角标</label>
+          <label>栏目角标</label>
           <input
             type="text"
             className="h5-input"
             value={coverTag}
             onChange={(e) => onChangeTag(e.target.value)}
-            placeholder="如：⚡ BREAKING 速报 / ☕ 探店打卡"
+            placeholder="如：BREAKING 速报 / 探店打卡"
           />
         </div>
         <div className="h5-field">
-          <label>🔥 封面主标题</label>
+          <label>封面主标题</label>
           <input
             type="text"
             className="h5-input bold"
@@ -152,7 +165,7 @@ export function AiPosterPanel({
           />
         </div>
         <div className="h5-field">
-          <label>📝 副标题导读</label>
+          <label>副标题导读</label>
           <input
             type="text"
             className="h5-input"
@@ -162,7 +175,7 @@ export function AiPosterPanel({
           />
         </div>
         <div className="h5-field">
-          <label>📌 攻略小字标注（选填，发挥 5.5 密集小字渲染）</label>
+          <label>攻略小字标注（选填）</label>
           <input
             type="text"
             className="h5-input"
@@ -174,7 +187,7 @@ export function AiPosterPanel({
 
         <div className="spk-box studio-stack-sm">
           <div className="studio-poster-opt-row">
-            <span className="spk-label">📐 封面比例</span>
+            <span className="spk-label">封面比例</span>
             <div className="h5-pill-group">
               {[
                 { id: 'original', label: '原比例' },
@@ -212,7 +225,8 @@ export function AiPosterPanel({
         className="h5-primary-action-btn indigo"
         onClick={handleGeneratePoster}
       >
-        ✨ Seedream 5.5 直出大刊封面
+        <IconSparkles size={16} />
+        <span>Seedream 5.5 直出大刊封面</span>
       </button>
 
       {aiPosterUri && (
@@ -222,14 +236,16 @@ export function AiPosterPanel({
             className="btn btn-secondary edit-half-btn"
             onClick={() => onSetAiPosterUri('')}
           >
-            ↩️ 切回模板封面
+            <IconRotateCcw size={14} />
+            <span>切回模板封面</span>
           </button>
           <button
             type="button"
             className="h5-primary-action-btn edit-grow-btn"
             onClick={onDownloadAiPoster}
           >
-            📥 导出当前 AI 大刊封面
+            <IconDownload size={15} />
+            <span>导出当前 AI 大刊封面</span>
           </button>
         </div>
       )}

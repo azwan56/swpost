@@ -24,7 +24,9 @@
 
 .edit-subtab-bar .h5-subtab-pill {
   padding: 6px 2px;
-  font-size: 0.66rem;
+  font-size: 0.7rem;
+  min-height: 36px;
+  gap: 3px;
   white-space: nowrap;
 }
 
@@ -68,13 +70,13 @@
 }
 
 .edit-ratio-card strong {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 800;
   color: var(--text-primary);
 }
 
 .edit-ratio-card span {
-  font-size: 0.6rem;
+  font-size: 0.68rem;
   color: var(--text-secondary);
 }
 
@@ -86,17 +88,17 @@
 }
 
 .edit-ratio-card.active {
-  border-color: #6366f1;
-  background: rgba(99, 102, 241, 0.08);
+  border-color: var(--xhs-red);
+  background: var(--xhs-red-light);
 }
 
 .edit-ratio-card.active strong {
-  color: #4f46e5;
+  color: var(--xhs-red);
 }
 
 .edit-ratio-card.active .edit-ratio-wire {
-  border-color: #6366f1;
-  background: rgba(99, 102, 241, 0.16);
+  border-color: var(--xhs-red);
+  background: rgba(255, 36, 66, 0.14);
 }
 
 /* Framing Blueprint */
@@ -123,14 +125,14 @@
   position: relative;
   max-width: 78px;
   max-height: 78px;
-  border: 1.5px dashed #6366f1;
+  border: 1.5px dashed var(--xhs-red);
   border-radius: 6px;
   background: repeating-linear-gradient(
     45deg,
-    rgba(99, 102, 241, 0.08),
-    rgba(99, 102, 241, 0.08) 4px,
-    rgba(99, 102, 241, 0.16) 4px,
-    rgba(99, 102, 241, 0.16) 8px
+    rgba(255, 36, 66, 0.05),
+    rgba(255, 36, 66, 0.05) 4px,
+    rgba(255, 36, 66, 0.12) 4px,
+    rgba(255, 36, 66, 0.12) 8px
   );
   overflow: hidden;
 }
@@ -156,7 +158,7 @@
 }
 
 .edit-blueprint-info p {
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   color: var(--text-secondary);
   line-height: 1.4;
 }
@@ -168,16 +170,16 @@
 }
 
 .edit-dir-badge {
-  font-size: 0.66rem;
+  font-size: 0.68rem;
   font-weight: 800;
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(99, 102, 241, 0.14);
-  color: #4f46e5;
+  background: var(--xhs-red-light);
+  color: var(--xhs-red);
 }
 
 .edit-dim-badge {
-  font-size: 0.66rem;
+  font-size: 0.68rem;
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 999px;
@@ -193,12 +195,13 @@
 }
 
 .edit-local-quick-row button {
+  min-height: 36px;
   padding: 7px 6px;
   border-radius: 10px;
   border: 1px solid var(--border-color);
   background: var(--bg-main);
   color: var(--text-primary);
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -206,14 +209,19 @@
 /* Clutter Scan & Removal */
 .edit-scan-btn {
   width: 100%;
+  min-height: 42px;
   padding: 10px 14px;
   border-radius: 12px;
-  border: 1.5px dashed #6366f1;
-  background: rgba(99, 102, 241, 0.08);
-  color: #4f46e5;
+  border: 1.5px dashed var(--ink-primary);
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
   font-size: 0.8rem;
   font-weight: 800;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 .edit-scan-btn:disabled {
@@ -319,8 +327,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 8px 6px;
+  gap: 3px;
+  padding: 9px 6px;
   border-radius: 12px;
   border: 1.5px solid var(--border-color);
   background: var(--bg-main);
@@ -328,31 +336,35 @@
 }
 
 .edit-eng-btn span {
-  font-size: 0.74rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.76rem;
   font-weight: 800;
   color: var(--text-primary);
 }
 
 .edit-eng-btn small {
-  font-size: 0.6rem;
+  font-size: 0.68rem;
   color: var(--text-secondary);
 }
 
 .edit-eng-btn.active {
-  border-color: #6366f1;
-  background: rgba(99, 102, 241, 0.08);
+  border-color: var(--xhs-red);
+  background: var(--xhs-red-light);
 }
 
 .edit-eng-btn.active span {
-  color: #4f46e5;
+  color: var(--xhs-red);
 }
 
 .edit-tip-bar {
-  padding: 7px 10px;
+  padding: 8px 10px;
   border-radius: 10px;
-  background: rgba(99, 102, 241, 0.1);
-  color: #4f46e5;
-  font-size: 0.7rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--ink-primary);
+  font-size: 0.72rem;
   font-weight: 700;
 }
 
@@ -367,7 +379,7 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 8px 5px;
+  padding: 9px 5px;
   border-radius: 10px;
   border: 1.5px solid var(--border-color);
   background: var(--bg-card);
@@ -381,17 +393,17 @@
 }
 
 .edit-aperture-card span {
-  font-size: 0.58rem;
+  font-size: 0.68rem;
   color: var(--text-secondary);
 }
 
 .edit-aperture-card.active {
-  border-color: #6366f1;
-  background: rgba(99, 102, 241, 0.1);
+  border-color: var(--xhs-red);
+  background: var(--xhs-red-light);
 }
 
 .edit-aperture-card.active strong {
-  color: #4f46e5;
+  color: var(--xhs-red);
 }
 
 /* Basic Geometry & Apply Row */
@@ -402,14 +414,19 @@
 }
 
 .edit-geo-row button {
+  min-height: 36px;
   padding: 7px 4px;
   border-radius: 10px;
   border: 1px solid var(--border-color);
   background: var(--bg-main);
   color: var(--text-primary);
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   font-weight: 700;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
 }
 
 .edit-geo-row button.active {

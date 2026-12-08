@@ -9,6 +9,23 @@ import {
   renderBasicAdjustments,
   renderLocalDepthBlur
 } from './imageEditUtils.js';
+import {
+  IconAperture,
+  IconCheck,
+  IconEraser,
+  IconExpand,
+  IconFlipH,
+  IconFlipV,
+  IconMessage,
+  IconRotateCcw,
+  IconRotateCw,
+  IconScan,
+  IconSliders,
+  IconSparkles,
+  IconTrash,
+  IconUndo,
+  IconWand
+} from '../components/Icons.jsx';
 
 export function ImageEditPanel({
   activeImage,
@@ -593,7 +610,10 @@ export function ImageEditPanel({
     <div className="h5-panel-card edit-panel">
       <div className="h5-panel-header">
         <div>
-          <h2 className="h5-panel-title">✨ AI 智能修图工作台</h2>
+          <h2 className="h5-panel-title">
+            <IconWand size={17} />
+            <span>AI 智能修图工作台</span>
+          </h2>
           <p className="h5-panel-desc">
             生成式扩图 · AI 去杂物 · 景深虚化 · 裁剪调色（当前 {activeImage.width}×{activeImage.height}）
           </p>
@@ -610,7 +630,8 @@ export function ImageEditPanel({
                 onUndoEdit(activeImage.id);
               }}
             >
-              ↩️ 撤销 ({editHistoryCount})
+              <IconUndo size={13} />
+              <span>撤销 ({editHistoryCount})</span>
             </button>
           )}
           {isEdited && (
@@ -625,7 +646,8 @@ export function ImageEditPanel({
                 onResetOriginal(activeImage.id);
               }}
             >
-              恢复原片
+              <IconRotateCcw size={13} />
+              <span>恢复原片</span>
             </button>
           )}
         </div>
@@ -634,26 +656,30 @@ export function ImageEditPanel({
       {/* 5 Sub-tabs */}
       <div className="h5-subtab-bar edit-subtab-bar">
         {[
-          { id: 'magic', label: '💬 语义修图' },
-          { id: 'expand', label: '📐 扩图' },
-          { id: 'erase', label: '🧹 消除' },
-          { id: 'bokeh', label: '📷 虚化' },
-          { id: 'basic', label: '🎛️ 精修' }
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            className={`h5-subtab-pill ${subTab === tab.id ? 'active' : ''}`}
-            onClick={() => {
-              onSetLivePreview('');
-              setIsLocalBokehDirty(false);
-              setIsBasicDirty(false);
-              onChangeSubTab(tab.id);
-            }}
-          >
-            {tab.label}
-          </button>
-        ))}
+          { id: 'magic', label: '语义', Icon: IconMessage },
+          { id: 'expand', label: '扩图', Icon: IconExpand },
+          { id: 'erase', label: '消除', Icon: IconEraser },
+          { id: 'bokeh', label: '虚化', Icon: IconAperture },
+          { id: 'basic', label: '精修', Icon: IconSliders }
+        ].map((tab) => {
+          const IconComp = tab.Icon;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              className={`h5-subtab-pill ${subTab === tab.id ? 'active' : ''}`}
+              onClick={() => {
+                onSetLivePreview('');
+                setIsLocalBokehDirty(false);
+                setIsBasicDirty(false);
+                onChangeSubTab(tab.id);
+              }}
+            >
+              <IconComp size={13} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* SUBTAB 0: AI MAGIC PROMPT */}
@@ -661,7 +687,7 @@ export function ImageEditPanel({
         <div className="h5-subtab-content edit-stack">
           <div className="spk-box edit-stack-sm">
             <div className="edit-brush-header">
-              <span className="spk-label">💬 一句话连续精修（像素级稳定不换脸）</span>
+              <span className="spk-label">一句话连续精修（像素级稳定不换脸）</span>
               <span className="edit-dim-badge">Seedream 5.5</span>
             </div>
             <textarea
@@ -696,11 +722,12 @@ export function ImageEditPanel({
                   mode: 'custom_edit',
                   prompt: magicPrompt,
                   loadingLabel: 'Seedream 5.5 正在执行像素级精修',
-                  tagLabel: '💬 语义精修'
+                  tagLabel: '语义精修'
                 })
               }
             >
-              ✨ 执行一句话精修
+              <IconSparkles size={16} />
+              <span>执行一句话精修</span>
             </button>
           </div>
         </div>
@@ -769,7 +796,7 @@ export function ImageEditPanel({
           {/* Anchor & Zoom-out */}
           <div className="spk-box edit-stack-sm">
             <div className="edit-field-row">
-              <span className="spk-label">📍 原图位置</span>
+              <span className="spk-label">原图位置</span>
               <div className="h5-pill-group">
                 {(blueprint.axis === 'horizontal'
                   ? [
@@ -798,7 +825,7 @@ export function ImageEditPanel({
             </div>
 
             <div className="edit-field-row">
-              <span className="spk-label">🔭 视野外扩</span>
+              <span className="spk-label">视野外扩</span>
               <div className="h5-pill-group">
                 {[
                   { val: 1.0, label: '1.0× 改比例' },
@@ -831,18 +858,19 @@ export function ImageEditPanel({
             className="h5-primary-action-btn indigo"
             onClick={handleAIOutpaint}
           >
-            ✨ AI 生成式延展至 {targetAspect}
+            <IconExpand size={16} />
+            <span>AI 生成式延展至 {targetAspect}</span>
           </button>
 
           <div className="edit-local-quick-row">
             <button type="button" onClick={() => handleLocalAspect('crop')}>
-              ✂️ 快捷裁剪
+              快捷裁剪
             </button>
             <button type="button" onClick={() => handleLocalAspect('pad', 'blur')}>
-              🖼️ 虚化留白
+              虚化留白
             </button>
             <button type="button" onClick={() => handleLocalAspect('pad', 'white')}>
-              ⬜ 白边画框
+              白边画框
             </button>
           </div>
         </div>
@@ -857,14 +885,16 @@ export function ImageEditPanel({
               className={`h5-choice-pill ${eraseMode === 'smart' ? 'active' : ''}`}
               onClick={() => setEraseMode('smart')}
             >
-              🤖 AI 识别去除杂乱
+              <IconScan size={14} />
+              <span>AI 识别去除杂乱</span>
             </button>
             <button
               type="button"
               className={`h5-choice-pill ${eraseMode === 'brush' ? 'active' : ''}`}
               onClick={() => setEraseMode('brush')}
             >
-              🖌️ 手动涂抹消除
+              <IconEraser size={14} />
+              <span>手动涂抹消除</span>
             </button>
           </div>
 
@@ -876,13 +906,14 @@ export function ImageEditPanel({
                 disabled={isScanningClutter}
                 onClick={handleScanClutter}
               >
-                {isScanningClutter ? '⏳ AI 正在扫描画面干扰元素...' : '🔍 AI 自动扫描画面杂乱元素'}
+                <IconScan size={16} />
+                <span>{isScanningClutter ? 'AI 正在扫描画面干扰元素...' : 'AI 自动扫描画面杂乱元素'}</span>
               </button>
 
               {(clutterSummary || detectedItems.length > 0) && (
                 <div className="spk-box edit-stack-sm">
                   {clutterSummary && (
-                    <div className="edit-scan-summary">💡 {clutterSummary}</div>
+                    <div className="edit-scan-summary">{clutterSummary}</div>
                   )}
                   {detectedItems.length > 0 && (
                     <div className="edit-chip-list">
@@ -904,7 +935,7 @@ export function ImageEditPanel({
               )}
 
               <div className="spk-box edit-stack-sm">
-                <span className="spk-label">⚡ 常见杂物快捷勾选</span>
+                <span className="spk-label">常见杂物快捷勾选</span>
                 <div className="edit-preset-chips">
                   {CLUTTER_QUICK_PRESETS.map((label) => {
                     const active = selectedPresetLabels.includes(label);
@@ -934,7 +965,8 @@ export function ImageEditPanel({
                 className="h5-primary-action-btn"
                 onClick={handleSmartRemove}
               >
-                ✨ 一键智能无痕消除{smartSelectionCount > 0 ? ` (${smartSelectionCount}项)` : ''}
+                <IconSparkles size={16} />
+                <span>一键智能无痕消除{smartSelectionCount > 0 ? ` (${smartSelectionCount}项)` : ''}</span>
               </button>
             </div>
           ) : (
@@ -942,7 +974,7 @@ export function ImageEditPanel({
               <div className="spk-box edit-stack-sm">
                 <div className="edit-brush-header">
                   <span className="spk-label">
-                    {isEraseBrushMode ? '🖌️ 请在上方照片涂抹要消除的区域' : '涂抹画笔已暂停'}
+                    {isEraseBrushMode ? '请在上方照片涂抹要消除的区域' : '涂抹画笔已暂停'}
                   </span>
                   <span className="edit-dim-badge">已画 {eraseBrushStrokes.length} 笔</span>
                 </div>
@@ -968,7 +1000,7 @@ export function ImageEditPanel({
                     className={`h5-doodle-toggle ${isEraseBrushMode ? 'active' : ''}`}
                     onClick={() => onSetEraseBrushMode(!isEraseBrushMode)}
                   >
-                    {isEraseBrushMode ? '✅ 涂抹画笔开启中' : '🖌️ 继续涂抹'}
+                    {isEraseBrushMode ? '涂抹画笔开启中' : '继续涂抹'}
                   </button>
                   <button
                     type="button"
@@ -976,7 +1008,8 @@ export function ImageEditPanel({
                     disabled={eraseBrushStrokes.length === 0}
                     onClick={onUndoEraseStroke}
                   >
-                    ↩️ 撤销一笔
+                    <IconUndo size={13} />
+                    <span>撤销一笔</span>
                   </button>
                   <button
                     type="button"
@@ -984,7 +1017,8 @@ export function ImageEditPanel({
                     disabled={eraseBrushStrokes.length === 0}
                     onClick={onClearEraseStrokes}
                   >
-                    🧹 清空
+                    <IconTrash size={13} />
+                    <span>清空</span>
                   </button>
                 </div>
 
@@ -1003,7 +1037,8 @@ export function ImageEditPanel({
                 disabled={eraseBrushStrokes.length === 0}
                 onClick={handleBrushErase}
               >
-                ✨ 精准消除涂抹区域 ({eraseBrushStrokes.length} 笔)
+                <IconEraser size={16} />
+                <span>精准消除涂抹区域 ({eraseBrushStrokes.length} 笔)</span>
               </button>
             </div>
           )}
@@ -1015,9 +1050,9 @@ export function ImageEditPanel({
         <div className="h5-subtab-content edit-stack">
           <div className="h5-pill-group">
             {[
-              { id: 'background', label: '👤 虚化背景' },
-              { id: 'foreground', label: '🌿 虚化前景' },
-              { id: 'tilt-shift', label: '🎯 移轴双景深' }
+              { id: 'background', label: '虚化背景' },
+              { id: 'foreground', label: '虚化前景' },
+              { id: 'tilt-shift', label: '移轴双景深' }
             ].map((m) => (
               <button
                 key={m.id}
@@ -1045,7 +1080,7 @@ export function ImageEditPanel({
                 className={`edit-eng-btn ${bokehEngine === 'local' ? 'active' : ''}`}
                 onClick={() => setBokehEngine('local')}
               >
-                <span>⚡ 实时智能景深</span>
+                <span><IconAperture size={14} /> 实时智能景深</span>
                 <small>零等待 · 可触控对焦</small>
               </button>
               <button
@@ -1057,7 +1092,7 @@ export function ImageEditPanel({
                   setBokehEngine('ai');
                 }}
               >
-                <span>🎬 AI 3D 大光圈</span>
+                <span><IconSparkles size={14} /> AI 3D 大光圈</span>
                 <small>景物/宠物/人像通用</small>
               </button>
             </div>
@@ -1067,7 +1102,7 @@ export function ImageEditPanel({
             <div className="edit-stack">
               {bokehMode !== 'tilt-shift' && (
                 <div className="spk-box edit-stack-sm">
-                  <span className="spk-label">🎯 主体识别方式</span>
+                  <span className="spk-label">主体识别方式</span>
                   <div className="h5-pill-group">
                     <button
                       type="button"
@@ -1075,14 +1110,14 @@ export function ImageEditPanel({
                       disabled={isDetectingMask}
                       onClick={() => handleSelectBokehControl('portrait')}
                     >
-                      {isDetectingMask ? '⏳ 识别中...' : '🤖 AI 人像自动识别'}
+                      {isDetectingMask ? '识别中...' : 'AI 人像自动识别'}
                     </button>
                     <button
                       type="button"
                       className={`h5-choice-pill ${localMaskSource === 'point' ? 'active' : ''}`}
                       onClick={() => handleSelectBokehControl('point')}
                     >
-                      🎯 点击画面对焦
+                      点击画面对焦
                     </button>
                   </div>
                 </div>
@@ -1091,8 +1126,8 @@ export function ImageEditPanel({
               {isBokehTapFocusActive && (
                 <div className="edit-tip-bar">
                   {bokehMode === 'foreground'
-                    ? '👆 点击上方照片想要【虚化】的前景位置（如近处花朵/桌面边缘）'
-                    : '👆 点击上方照片想要保持【清晰对焦】的位置'}
+                    ? '点击上方照片想要【虚化】的前景位置（如近处花朵/桌面边缘）'
+                    : '点击上方照片想要保持【清晰对焦】的位置'}
                 </div>
               )}
 
@@ -1183,21 +1218,23 @@ export function ImageEditPanel({
                     onSetLivePreview('');
                   }}
                 >
-                  ↺ 取消预览
+                  <IconRotateCcw size={14} />
+                  <span>取消预览</span>
                 </button>
                 <button
                   type="button"
                   className="h5-primary-action-btn edit-grow-btn"
                   onClick={handleApplyLocalBokeh}
                 >
-                  ✅ 应用当前虚化
+                  <IconCheck size={15} />
+                  <span>应用当前虚化</span>
                 </button>
               </div>
             </div>
           ) : (
             <div className="edit-stack">
               <div className="spk-box edit-stack-sm">
-                <span className="spk-label">📸 选择镜头光圈虚化程度</span>
+                <span className="spk-label">选择镜头光圈虚化程度</span>
                 <div className="edit-aperture-grid">
                   {[
                     { id: 'light', title: 'f/2.8', desc: '自然微虚·保留环境' },
@@ -1234,7 +1271,8 @@ export function ImageEditPanel({
                 className="h5-primary-action-btn indigo"
                 onClick={handleAIBokeh}
               >
-                🎬 AI 生成 3D 光学{bokehMode === 'foreground' ? '前景' : '背景'}虚化
+                <IconAperture size={16} />
+                <span>AI 生成 3D 光学{bokehMode === 'foreground' ? '前景' : '背景'}虚化</span>
               </button>
             </div>
           )}
@@ -1249,32 +1287,36 @@ export function ImageEditPanel({
               type="button"
               onClick={() => updateBasic({ rotation: (basicParams.rotation + 270) % 360 })}
             >
-              ↺ 左转90°
+              <IconRotateCcw size={13} />
+              <span>左转90°</span>
             </button>
             <button
               type="button"
               onClick={() => updateBasic({ rotation: (basicParams.rotation + 90) % 360 })}
             >
-              ↻ 右转90°
+              <IconRotateCw size={13} />
+              <span>右转90°</span>
             </button>
             <button
               type="button"
               className={basicParams.flipH ? 'active' : ''}
               onClick={() => updateBasic({ flipH: !basicParams.flipH })}
             >
-              ⇄ 水平镜像
+              <IconFlipH size={13} />
+              <span>水平镜像</span>
             </button>
             <button
               type="button"
               className={basicParams.flipV ? 'active' : ''}
               onClick={() => updateBasic({ flipV: !basicParams.flipV })}
             >
-              ⇅ 垂直翻转
+              <IconFlipV size={13} />
+              <span>垂直翻转</span>
             </button>
           </div>
 
           <div className="spk-box edit-stack-sm">
-            <span className="spk-label">✂️ 快捷裁剪比例</span>
+            <span className="spk-label">快捷裁剪比例</span>
             <div className="edit-crop-pills">
               {[{ id: 'original', label: '原比例' }, ...ASPECT_RATIOS].map((r) => (
                 <button
@@ -1291,7 +1333,7 @@ export function ImageEditPanel({
 
           <div className="spk-box">
             <div className="spk-sliders-header">
-              <span className="spk-label">🎚️ 基础光影与画质微调</span>
+              <span className="spk-label">基础光影与画质微调</span>
               <button
                 type="button"
                 className="spk-reset-link"
@@ -1301,7 +1343,7 @@ export function ImageEditPanel({
                   onSetLivePreview('');
                 }}
               >
-                ↺ 重置参数
+                重置参数
               </button>
             </div>
 
@@ -1344,7 +1386,8 @@ export function ImageEditPanel({
                 onSetLivePreview('');
               }}
             >
-              ↺ 放弃调整
+              <IconRotateCcw size={14} />
+              <span>放弃调整</span>
             </button>
             <button
               type="button"
@@ -1352,7 +1395,8 @@ export function ImageEditPanel({
               disabled={!isBasicDirty}
               onClick={handleApplyBasic}
             >
-              ✅ 应用精修调整
+              <IconCheck size={15} />
+              <span>应用精修调整</span>
             </button>
           </div>
         </div>

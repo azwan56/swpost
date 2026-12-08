@@ -31,7 +31,16 @@
 }
 
 .studio-layout-card .layout-icon {
-  font-size: 1.05rem;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
 }
 
 .studio-layout-card strong {
@@ -41,27 +50,42 @@
 }
 
 .studio-layout-card span:last-child {
-  font-size: 0.64rem;
+  font-size: 0.68rem;
   color: var(--text-secondary);
 }
 
 .studio-layout-card.active {
-  border-color: #6366f1;
-  background: rgba(99, 102, 241, 0.08);
+  border-color: var(--xhs-red);
+  background: var(--xhs-red-light);
+}
+
+.studio-layout-card.active .layout-icon {
+  background: var(--xhs-red);
+  border-color: var(--xhs-red);
+  color: #FFFFFF;
 }
 
 .studio-layout-card.active strong {
-  color: #4f46e5;
+  color: var(--xhs-red);
 }
 
 /* AI Poster & Cutout/Sticker Helpers */
 .studio-poster-banner {
-  padding: 7px 10px;
+  padding: 8px 11px;
   border-radius: 10px;
-  background: rgba(99, 102, 241, 0.1);
-  color: #4f46e5;
-  font-size: 0.68rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--ink-primary);
+  font-size: 0.72rem;
   font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.studio-poster-banner svg {
+  color: var(--xhs-red);
+  flex-shrink: 0;
 }
 
 .studio-poster-opt-row {

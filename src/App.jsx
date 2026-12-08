@@ -10,6 +10,48 @@ import { ImageEditPanel } from './editor/ImageEditPanel.jsx';
 import './editor/editor.css';
 import { AiPosterPanel } from './studio/AiPosterPanel.jsx';
 import './studio/studio.css';
+import {
+  IconActivity,
+  IconAlignBottom,
+  IconAlignCenter,
+  IconAlignLeft,
+  IconAlignMiddle,
+  IconAlignRight,
+  IconAlignTop,
+  IconAperture,
+  IconArrowRight,
+  IconCamera,
+  IconChevronLeft,
+  IconClapperboard,
+  IconClock,
+  IconCopy,
+  IconDownload,
+  IconEraser,
+  IconExpand,
+  IconEye,
+  IconFeather,
+  IconFileImage,
+  IconFilm,
+  IconHand,
+  IconImagePlus,
+  IconImages,
+  IconInfo,
+  IconLayers,
+  IconLayoutGrid,
+  IconLayoutTemplate,
+  IconMapPin,
+  IconMaximize,
+  IconPalette,
+  IconRotateCcw,
+  IconSmartphone,
+  IconSparkles,
+  IconStore,
+  IconTrash,
+  IconType,
+  IconUpload,
+  IconWand,
+  IconX
+} from './components/Icons.jsx';
 
 const getPiexif = () => (piexif?.load ? piexif : (piexif?.default || piexif));
 
@@ -3524,22 +3566,22 @@ function App() {
   const selectedBatchCount = uploadedImages.filter(img => img.selected !== false).length;
 
   const styleNameBadgeMap = {
-    'oriental-tale': '🏮 东方故事风',
-    'baimiao': '✒️ 传统白描风',
-    'qianjiang': '🏔️ 浅绛山水风',
-    'mogu': '🪷 没骨画风',
-    'cartoon': '🎨 治愈吉卜力',
-    'clay': '🧸 软萌泥塑风',
-    'japanese-film': '🎞️ 日式胶片风'
+    'oriental-tale': '东方故事风',
+    'baimiao': '传统白描风',
+    'qianjiang': '浅绛山水风',
+    'mogu': '没骨画风',
+    'cartoon': '治愈吉卜力',
+    'clay': '软萌泥塑风',
+    'japanese-film': '日式胶片风'
   };
 
   const coverStyleBadgeMap = {
-    'giant': '💥 巨幕穿插风',
-    'cinema': '🎬 电影大片风',
-    'collage': '🎨 撞色拼贴风',
-    'magazine': '📸 杂志速报风',
-    'minimal': '🖼️ 极简质感风',
-    'sticker': '⚡ 潮酷贴纸风'
+    'giant': '巨幕穿插风',
+    'cinema': '电影大片风',
+    'collage': '撞色拼贴风',
+    'magazine': '杂志速报风',
+    'minimal': '极简质感风',
+    'sticker': '潮酷贴纸风'
   };
 
   if (showWelcome) {
@@ -3556,62 +3598,73 @@ function App() {
         />
 
         <div className="h5-device-shell welcome-shell">
-          {/* iOS / H5 Top Status Pill Bar */}
+          {/* Editorial Masthead Bar */}
           <div className="h5-status-bar">
-            <span className="h5-status-time">SHANTIE AI</span>
+            <span className="h5-status-time">SHANTIE STUDIO</span>
             <div className="h5-dynamic-island">
               <span className="island-dot" />
-              <span>小红书爆款图文 H5</span>
+              <span>VOL. 2026 · 创作工作台</span>
             </div>
             <button
               type="button"
               className="h5-frame-toggle-mini"
               onClick={() => setH5FrameMode(!h5FrameMode)}
               title="切换手机壳/全屏视图"
+              aria-label="切换手机壳或全屏视图"
             >
-              {h5FrameMode ? '📲 全屏' : '📱 手机壳'}
+              {h5FrameMode ? <IconMaximize size={13} /> : <IconSmartphone size={13} />}
+              <span>{h5FrameMode ? '全屏' : '手机壳'}</span>
             </button>
           </div>
 
           <div className="h5-welcome-scroll">
             {/* Hero Visual Banner */}
             <div className="h5-welcome-hero">
-              <div className="h5-hero-glow" />
               <div className="h5-logo-wrap">
                 <img
                   src={`${(import.meta.env.BASE_URL || '/').replace(/\/$/, '')}/logo.jpg`}
                   alt="闪贴 AI"
                   className="h5-welcome-logo"
                 />
-                <span className="h5-brand-tag">✨ 2026 视觉创作工作台</span>
+                <span className="h5-brand-tag">
+                  <IconSparkles size={13} />
+                  <span>2026 视觉创作工作台</span>
+                </span>
               </div>
 
-              <h1 className="h5-welcome-title">你拍照 · 我生文</h1>
+              <h1 className="h5-welcome-title">
+                <span>你拍照</span>
+                <span className="h5-welcome-dot" aria-hidden="true">·</span>
+                <span>我生文</span>
+              </h1>
               <p className="h5-welcome-subtitle">
                 随手拍 1–4 张日常照片，AI 自动解析拍摄时空，一键生成国风插画、3D 穿插巨幕封面与高赞笔记文案
               </p>
 
-              {/* Floating Feature Pills */}
+              {/* Feature Pills */}
               <div className="h5-feature-pills">
-                <span className="h5-pill">📐 生成式扩图</span>
-                <span className="h5-pill">🧹 AI 去杂物</span>
-                <span className="h5-pill">📷 前后景虚化</span>
-                <span className="h5-pill">🎞️ 物理胶片暗房</span>
-                <span className="h5-pill">👤 3D人物穿插大字</span>
+                <span className="h5-pill"><IconExpand size={13} /> 生成式扩图</span>
+                <span className="h5-pill"><IconEraser size={13} /> AI 去杂物</span>
+                <span className="h5-pill"><IconAperture size={13} /> 前后景虚化</span>
+                <span className="h5-pill"><IconFilm size={13} /> 物理胶片暗房</span>
+                <span className="h5-pill"><IconLayers size={13} /> 3D 人物穿插大字</span>
               </div>
             </div>
 
             {/* 4-Step H5 Bento Grid */}
             <div className="h5-steps-section">
               <div className="h5-section-header">
-                <span className="h5-section-title">⚡ 四步成片工作流</span>
+                <span className="h5-section-title">
+                  <IconSparkles size={15} />
+                  <span>四步成片工作流</span>
+                </span>
                 <span className="h5-section-sub">拍 · 变 · 标 · 生</span>
               </div>
 
               <div className="h5-bento-grid">
                 <div className="h5-bento-card">
                   <div className="h5-bento-top">
-                    <span className="h5-bento-icon">📸</span>
+                    <span className="h5-bento-icon-box"><IconCamera size={16} /></span>
                     <span className="h5-bento-step">STEP 01</span>
                   </div>
                   <h3>原图时空解析</h3>
@@ -3620,25 +3673,25 @@ function App() {
 
                 <div className="h5-bento-card">
                   <div className="h5-bento-top">
-                    <span className="h5-bento-icon">🎞️</span>
+                    <span className="h5-bento-icon-box"><IconFilm size={16} /></span>
                     <span className="h5-bento-step">STEP 02</span>
                   </div>
-                  <h3>物理胶片暗房 &amp; AI 重绘</h3>
-                  <p>SpektraLab 81波段胶片模拟、135/120齿孔片边、EXIF日期戳及7大AI画风</p>
+                  <h3>胶片暗房 &amp; AI 重绘</h3>
+                  <p>SpektraLab 81 波段胶片模拟、135/120 齿孔片边、日期后背及 7 大画风</p>
                 </div>
 
                 <div className="h5-bento-card">
                   <div className="h5-bento-top">
-                    <span className="h5-bento-icon">🏷️</span>
+                    <span className="h5-bento-icon-box"><IconLayoutTemplate size={16} /></span>
                     <span className="h5-bento-step">STEP 03</span>
                   </div>
                   <h3>3D 巨幕标题大片</h3>
-                  <p>AI 识别人像前景遮挡大字，6 款大刊封面版式 + 自由荧光手绘涂鸦</p>
+                  <p>AI 识别主体前景遮挡大字，6 款大刊封面版式 + 自由荧光手绘涂鸦</p>
                 </div>
 
                 <div className="h5-bento-card">
                   <div className="h5-bento-top">
-                    <span className="h5-bento-icon">✍️</span>
+                    <span className="h5-bento-icon-box"><IconFeather size={16} /></span>
                     <span className="h5-bento-step">STEP 04</span>
                   </div>
                   <h3>多模态爆款文案</h3>
@@ -3658,7 +3711,8 @@ function App() {
                 setActiveTab('photos');
               }}
             >
-              <span>🚀 进入 H5 创作工作台</span>
+              <span>进入创作工作台</span>
+              <IconArrowRight size={17} />
             </button>
             <div className="h5-welcome-subactions">
               <button
@@ -3666,14 +3720,16 @@ function App() {
                 className="h5-cta-ghost"
                 onClick={() => fileInputRef.current?.click()}
               >
-                📸 直接从相册选图
+                <IconImagePlus size={15} />
+                <span>从相册选图</span>
               </button>
               <button
                 type="button"
                 className="h5-cta-demo"
                 onClick={handleLoadDemoPhoto}
               >
-                ✨ 载入示例大片体验
+                <IconSparkles size={15} />
+                <span>载入示例大片</span>
               </button>
             </div>
           </div>
@@ -3703,19 +3759,20 @@ function App() {
               className="h5-back-btn"
               onClick={() => setShowWelcome(true)}
               title="返回首页"
+              aria-label="返回首页"
             >
-              ‹
+              <IconChevronLeft size={18} />
             </button>
             <div className="h5-brand-group" onClick={() => setShowWelcome(true)}>
               <div className="h5-logo-badge">书</div>
               <div className="h5-brand-titles">
                 <h1>你拍照我生文</h1>
                 <span>
-                  {activeTab === 'photos' && 'Step 1/5 · 原图与时空元数据'}
-                  {activeTab === 'edit' && 'Step 2/5 · AI 智能修图工作台'}
-                  {activeTab === 'style' && 'Step 3/5 · 物理胶片暗房 & AI 画风'}
-                  {activeTab === 'cover' && 'Step 4/5 · 3D 巨幕封面大片'}
-                  {activeTab === 'copy' && 'Step 5/5 · 爆款笔记文案'}
+                  {activeTab === 'photos' && '1/5 · 选图与元数据'}
+                  {activeTab === 'edit' && '2/5 · 智能修图'}
+                  {activeTab === 'style' && '3/5 · 胶片暗房与画风'}
+                  {activeTab === 'cover' && '4/5 · 封面大片'}
+                  {activeTab === 'copy' && '5/5 · 爆款文案'}
                 </span>
               </div>
             </div>
@@ -3728,7 +3785,8 @@ function App() {
                 className="h5-top-pill accent"
                 onClick={handleLoadDemoPhoto}
               >
-                ✨ 示例图
+                <IconSparkles size={14} />
+                <span>示例图</span>
               </button>
             ) : (
               <>
@@ -3766,7 +3824,8 @@ function App() {
                     }
                   }}
                 >
-                  📱 存图
+                  <IconSmartphone size={14} />
+                  <span>存图</span>
                 </button>
                 <button
                   type="button"
@@ -3779,15 +3838,17 @@ function App() {
                     }
                   }}
                 >
-                  📥 导出
+                  <IconDownload size={14} />
+                  <span>导出</span>
                 </button>
                 <button
                   type="button"
                   className="h5-top-pill danger"
                   onClick={clearAllImages}
                   title="清空全部图片"
+                  aria-label="重置清空全部图片"
                 >
-                  🧹 重置
+                  <IconRotateCcw size={14} />
                 </button>
               </>
             )}
@@ -3796,8 +3857,9 @@ function App() {
               className="h5-frame-toggle-mini"
               onClick={() => setH5FrameMode(!h5FrameMode)}
               title="切换手机壳/全屏模式"
+              aria-label="切换手机壳预览"
             >
-              {h5FrameMode ? '📲' : '📱'}
+              {h5FrameMode ? <IconMaximize size={13} /> : <IconSmartphone size={13} />}
             </button>
           </div>
         </header>
@@ -3817,8 +3879,13 @@ function App() {
         <main className="h5-main-scroll">
           {errorMsg && (
             <div className="h5-error-banner">
-              <span>⚠️ {errorMsg}</span>
-              <button type="button" onClick={() => setErrorMsg('')}>✕</button>
+              <span className="h5-error-banner-text">
+                <IconInfo size={15} />
+                <span>{errorMsg}</span>
+              </span>
+              <button type="button" onClick={() => setErrorMsg('')} aria-label="关闭提示">
+                <IconX size={15} />
+              </button>
             </div>
           )}
 
@@ -3831,21 +3898,21 @@ function App() {
                 <div className="h5-canvas-chip top-left">
                   {activePreviewTab === 'cover' ? (
                     (aiPosterUri && coverSubTab === 'ai-poster') ? (
-                      <span>✨ Seedream 5.5 原生大刊封面</span>
+                      <span>Seedream 5.5 原生大刊封面</span>
                     ) : (
                       <>
-                        <span>{coverStyleBadgeMap[coverStyle] || '🏷️ 封面大片'}</span>
+                        <span>{coverStyleBadgeMap[coverStyle] || '封面大片'}</span>
                         {subjectOcclusion && <span className="chip-accent">3D穿插</span>}
                       </>
                     )
                   ) : (
                     <span>
                       {editLivePreviewUri
-                        ? '✨ 实时修图预览'
+                        ? '实时修图预览'
                         : (activeImage.activeStyleLabel ||
                           (activeImage.activeStyle
-                            ? (styleNameBadgeMap[activeImage.activeStyle] || '🎨 已重绘')
-                            : (activeImage.editTag || '📷 原始实拍图')))}
+                            ? (styleNameBadgeMap[activeImage.activeStyle] || '已重绘')
+                            : (activeImage.editTag || '原始实拍图')))}
                     </span>
                   )}
                 </div>
@@ -3853,7 +3920,7 @@ function App() {
                 {/* Floating Doodle Mode Indicator */}
                 {activePreviewTab === 'cover' && isDoodleMode && (
                   <div className="h5-canvas-chip top-right active-doodle" onClick={() => setIsDoodleMode(false)}>
-                    ✍️ 手绘涂鸦中 · 点击完成
+                    <span>手绘涂鸦中 · 点击完成</span>
                   </div>
                 )}
 
@@ -3869,12 +3936,13 @@ function App() {
                     onPointerLeave={() => setIsComparingOriginal(false)}
                     onPointerCancel={() => setIsComparingOriginal(false)}
                   >
-                    {isComparingOriginal ? '📷 原图对比中' : '👁️ 按住看原图'}
+                    <IconEye size={13} />
+                    <span>{isComparingOriginal ? '原图对比中' : '按住看原图'}</span>
                   </button>
                 )}
 
                 {activePreviewTab === 'styled' && isRenderingSpektra && (
-                  <div className="spk-preview-badge">⏳ 光谱显影中…</div>
+                  <div className="spk-preview-badge">光谱显影中…</div>
                 )}
 
                 {activePreviewTab === 'cover' ? (
@@ -3951,10 +4019,14 @@ function App() {
                 {/* Bottom EXIF Quick Pill */}
                 {activeImage.exif && (
                   <div className="h5-canvas-chip bottom-left">
-                    {activeImage.exif.device && <span>📱 {activeImage.exif.device}</span>}
-                    {activeImage.exif.gps && <span>📍 含GPS坐标</span>}
+                    {activeImage.exif.device && (
+                      <span><IconSmartphone size={11} /> {activeImage.exif.device}</span>
+                    )}
+                    {activeImage.exif.gps && (
+                      <span><IconMapPin size={11} /> 含GPS坐标</span>
+                    )}
                     {activeImage.exif.dateTime && (
-                      <span>🕒 {String(activeImage.exif.dateTime).split(' ')[0].replace(/:/g, '.')}</span>
+                      <span><IconClock size={11} /> {String(activeImage.exif.dateTime).split(' ')[0].replace(/:/g, '.')}</span>
                     )}
                   </div>
                 )}
@@ -3988,6 +4060,7 @@ function App() {
                             ));
                           }}
                           title="勾选参与批量画风重绘"
+                          aria-label={`勾选第 ${idx + 1} 张参与重绘`}
                         >
                           ✓
                         </button>
@@ -3996,6 +4069,7 @@ function App() {
                           className="h5-thumb-del"
                           onClick={(e) => removeUploadedImage(img.id, e)}
                           title="移除此图"
+                          aria-label={`移除第 ${idx + 1} 张照片`}
                         >
                           ✕
                         </button>
@@ -4030,7 +4104,10 @@ function App() {
               <div className="h5-panel-card">
                 <div className="h5-panel-header">
                   <div>
-                    <h2 className="h5-panel-title">📸 照片管理与时空解析</h2>
+                    <h2 className="h5-panel-title">
+                      <IconImages size={17} />
+                      <span>照片管理与时空解析</span>
+                    </h2>
                     <p className="h5-panel-desc">支持上传 1–4 张照片，自动提取 EXIF 拍摄时间与 GPS 经纬度</p>
                   </div>
                   <span className="h5-badge-count">{uploadedImages.length}/4 张</span>
@@ -4038,7 +4115,10 @@ function App() {
 
                 {/* WeChat EXIF Tip */}
                 <div className="wechat-exif-banner">
-                  <div className="wechat-exif-badge">💡 微信 H5 选图小贴士</div>
+                  <div className="wechat-exif-badge">
+                    <IconInfo size={14} />
+                    <span>微信 H5 选图小贴士</span>
+                  </div>
                   <div className="wechat-exif-desc">
                     在微信相册选图时请勾选底部<strong>【原图】</strong>，完整保留拍摄时间与 GPS 地点，AI 才能为您生成真实打卡坐标文案！
                   </div>
@@ -4049,7 +4129,9 @@ function App() {
                     className="h5-upload-dropzone"
                     onClick={() => fileInputRef.current?.click()}
                   >
-                    <div className="h5-upload-icon">📤</div>
+                    <div className="h5-upload-icon">
+                      <IconUpload size={22} />
+                    </div>
                     <div className="h5-upload-title">点击从手机相册选择照片</div>
                     <div className="h5-upload-sub">支持 JPG / PNG / HEIC / RAW 原片（DNG·ARW·CR2·NEF 等）· 最多 4 张</div>
                   </div>
@@ -4061,22 +4143,22 @@ function App() {
                     className="h5-demo-banner-btn"
                     onClick={handleLoadDemoPhoto}
                   >
-                    <span>✨ 还没选好照片？点击一键载入示例大片体验全流程</span>
-                    <span>立即体验 ➔</span>
+                    <span><IconSparkles size={15} /> 还没选好照片？一键载入示例大片</span>
+                    <span>立即体验 <IconArrowRight size={14} /></span>
                   </button>
                 )}
 
                 {/* Active Image EXIF Inspector Bento */}
                 {activeImage && (
                   <div className="h5-exif-inspector">
-                    <div className="h5-sub-label">🔍 当前选中照片 (第 {activeIdx + 1} 张) EXIF 元数据</div>
+                    <div className="h5-sub-label">当前选中照片 (第 {activeIdx + 1} 张) EXIF 元数据</div>
                     <div className="h5-exif-grid">
                       <div className="h5-exif-cell">
-                        <span className="exif-k">📱 拍摄设备</span>
+                        <span className="exif-k"><IconSmartphone size={12} /> 拍摄设备</span>
                         <span className="exif-v">{activeImage.exif?.device || '未检测到机型'}</span>
                       </div>
                       <div className="h5-exif-cell">
-                        <span className="exif-k">🕒 拍摄时间</span>
+                        <span className="exif-k"><IconClock size={12} /> 拍摄时间</span>
                         <span className="exif-v">
                           {activeImage.exif?.dateTime
                             ? String(activeImage.exif.dateTime).replace(/:/g, '.').slice(0, 16)
@@ -4084,7 +4166,7 @@ function App() {
                         </span>
                       </div>
                       <div className="h5-exif-cell">
-                        <span className="exif-k">📍 GPS 坐标</span>
+                        <span className="exif-k"><IconMapPin size={12} /> GPS 坐标</span>
                         <span className="exif-v">
                           {activeImage.exif?.gps
                             ? `${parseFloat(activeImage.exif.gps.lat).toFixed(3)}°${activeImage.exif.gps.latRef || 'N'}, ${parseFloat(activeImage.exif.gps.lon).toFixed(3)}°${activeImage.exif.gps.lonRef || 'E'}`
@@ -4092,7 +4174,7 @@ function App() {
                         </span>
                       </div>
                       <div className="h5-exif-cell">
-                        <span className="exif-k">📐 图像尺寸</span>
+                        <span className="exif-k"><IconExpand size={12} /> 图像尺寸</span>
                         <span className="exif-v">{activeImage.width || 1024} × {activeImage.height || 1024}</span>
                       </div>
                     </div>
@@ -4151,7 +4233,8 @@ function App() {
                       setActivePreviewTab('styled');
                     }}
                   >
-                    <span>🎞️ 胶片暗房</span>
+                    <IconFilm size={15} />
+                    <span>胶片暗房</span>
                     <span className="spk-mode-badge">Pro</span>
                   </button>
                   <button
@@ -4162,7 +4245,8 @@ function App() {
                       setActivePreviewTab('styled');
                     }}
                   >
-                    <span>🎨 画风重绘</span>
+                    <IconPalette size={15} />
+                    <span>画风重绘</span>
                   </button>
                 </div>
 
@@ -4181,7 +4265,10 @@ function App() {
               <div className="h5-panel-card">
                 <div className="h5-panel-header">
                   <div>
-                    <h2 className="h5-panel-title">🎨 画风重绘</h2>
+                    <h2 className="h5-panel-title">
+                      <IconPalette size={17} />
+                      <span>画风重绘</span>
+                    </h2>
                     <p className="h5-panel-desc">点击任意画风即可对已勾选的 <strong>{selectedBatchCount}</strong> 张照片同步重绘并叠加徕卡白边水印</p>
                   </div>
                   {activeImage.styledSrc && (
@@ -4190,7 +4277,8 @@ function App() {
                       className="h5-mini-outline-btn"
                       onClick={restoreToOriginal}
                     >
-                      ↩️ 恢复原图
+                      <IconRotateCcw size={13} />
+                      <span>恢复原图</span>
                     </button>
                   )}
                 </div>
@@ -4198,7 +4286,7 @@ function App() {
                 {/* Category 1: Oriental Aesthetics */}
                 <div className="h5-style-group">
                   <div className="h5-group-label-row">
-                    <span className="h5-group-title">🇨🇳 东方国风意境</span>
+                    <span className="h5-group-title">东方国风意境</span>
                     <span className="h5-group-tag gold">建筑 / 风景特调</span>
                   </div>
 
@@ -4279,7 +4367,7 @@ function App() {
                 {/* Category 2: Pop & Film Styles */}
                 <div className="h5-style-group">
                   <div className="h5-group-label-row">
-                    <span className="h5-group-title">✨ 经典潮流画风</span>
+                    <span className="h5-group-title">经典潮流画风</span>
                     <span className="h5-group-tag">人像 / 日常百搭</span>
                   </div>
 
@@ -4321,8 +4409,11 @@ function App() {
               <div className="h5-panel-card">
                 <div className="h5-panel-header">
                   <div>
-                    <h2 className="h5-panel-title">🏷️ 爆款封面标题图工作台</h2>
-                    <p className="h5-panel-desc">6 款高点击率封面版式 · 支持 AI 人像前景 3D 穿插大字</p>
+                    <h2 className="h5-panel-title">
+                      <IconLayoutTemplate size={17} />
+                      <span>爆款封面标题图</span>
+                    </h2>
+                    <p className="h5-panel-desc">6 款高点击率封面版式 · 支持 AI 主体前景 3D 穿插大字</p>
                   </div>
                   <button
                     type="button"
@@ -4330,30 +4421,35 @@ function App() {
                     onClick={handleGenerateCoverTitles}
                     disabled={isGeneratingCoverTitles}
                   >
-                    {isGeneratingCoverTitles ? '⏳ 提炼中...' : '✨ AI 提炼标题'}
+                    <IconSparkles size={13} />
+                    <span>{isGeneratingCoverTitles ? '提炼中...' : 'AI 提炼标题'}</span>
                   </button>
                 </div>
 
                 {/* H5 Sub-Navigation Pills inside Cover Studio */}
                 <div className="h5-subtab-bar">
                   {[
-                    { id: 'template', label: '🎨 版式' },
-                    { id: 'text', label: '✍️ 标题' },
-                    { id: 'depth', label: '🧩 3D抠图' },
-                    { id: 'ai-poster', label: '✨ AI大刊' }
-                  ].map((st) => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      className={`h5-subtab-pill ${coverSubTab === st.id ? 'active' : ''}`}
-                      onClick={() => {
-                        setCoverSubTab(st.id);
-                        setActivePreviewTab('cover');
-                      }}
-                    >
-                      {st.label}
-                    </button>
-                  ))}
+                    { id: 'template', label: '版式', Icon: IconLayoutGrid },
+                    { id: 'text', label: '标题', Icon: IconType },
+                    { id: 'depth', label: '3D抠图', Icon: IconLayers },
+                    { id: 'ai-poster', label: 'AI大刊', Icon: IconSparkles }
+                  ].map((st) => {
+                    const IconComp = st.Icon;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        className={`h5-subtab-pill ${coverSubTab === st.id ? 'active' : ''}`}
+                        onClick={() => {
+                          setCoverSubTab(st.id);
+                          setActivePreviewTab('cover');
+                        }}
+                      >
+                        <IconComp size={13} />
+                        <span>{st.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* Sub-tab 1: 6 Cover Templates & AI Candidates */}
@@ -4361,39 +4457,42 @@ function App() {
                   <div className="h5-subtab-content">
                     <div className="h5-cover-style-grid">
                       {[
-                        { id: 'giant', name: '巨幕穿插', desc: '44%巨字·人物遮挡', icon: '💥' },
-                        { id: 'cinema', name: '电影大片', desc: '克莱因蓝·大刊感', icon: '🎬' },
-                        { id: 'collage', name: '撞色拼贴', desc: '牛油果绿·纸带风', icon: '🎨' },
-                        { id: 'magazine', name: '杂志速报', desc: '荧光黄标·暗角感', icon: '📸' },
-                        { id: 'minimal', name: '极简质感', desc: '毛玻璃卡·呼吸留白', icon: '🖼️' },
-                        { id: 'sticker', name: '潮酷贴纸', desc: '斜角徽章·荧光条', icon: '⚡' }
-                      ].map((s) => (
-                        <button
-                          key={s.id}
-                          type="button"
-                          className={`h5-cover-tpl-card ${coverStyle === s.id ? 'active' : ''}`}
-                          onClick={() => {
-                            setCoverStyle(s.id);
-                            setActivePreviewTab('cover');
-                            if (s.id === 'giant') {
-                              setSubjectOcclusion(true);
-                              if (!outlineMasks[coverImageIdx] && !isDetectingOutline) {
-                                handleDetectSubjectOutline(coverImageIdx);
+                        { id: 'giant', name: '巨幕穿插', desc: '44%巨字·人物遮挡', Icon: IconLayers },
+                        { id: 'cinema', name: '电影大片', desc: '克莱因蓝·大刊感', Icon: IconClapperboard },
+                        { id: 'collage', name: '撞色拼贴', desc: '牛油果绿·纸带风', Icon: IconPalette },
+                        { id: 'magazine', name: '杂志速报', desc: '荧光黄标·暗角感', Icon: IconCamera },
+                        { id: 'minimal', name: '极简质感', desc: '毛玻璃卡·呼吸留白', Icon: IconLayoutTemplate },
+                        { id: 'sticker', name: '潮酷贴纸', desc: '斜角徽章·荧光条', Icon: IconSparkles }
+                      ].map((s) => {
+                        const IconComp = s.Icon;
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            className={`h5-cover-tpl-card ${coverStyle === s.id ? 'active' : ''}`}
+                            onClick={() => {
+                              setCoverStyle(s.id);
+                              setActivePreviewTab('cover');
+                              if (s.id === 'giant') {
+                                setSubjectOcclusion(true);
+                                if (!outlineMasks[coverImageIdx] && !isDetectingOutline) {
+                                  handleDetectSubjectOutline(coverImageIdx);
+                                }
                               }
-                            }
-                          }}
-                        >
-                          <span className="tpl-icon">{s.icon}</span>
-                          <span className="tpl-name">{s.name}</span>
-                          <span className="tpl-desc">{s.desc}</span>
-                        </button>
-                      ))}
+                            }}
+                          >
+                            <span className="tpl-icon"><IconComp size={18} /></span>
+                            <span className="tpl-name">{s.name}</span>
+                            <span className="tpl-desc">{s.desc}</span>
+                          </button>
+                        );
+                      })}
                     </div>
 
                     {/* AI Recommended Cover Titles */}
                     {coverCandidates.length > 0 && (
                       <div className="h5-candidates-box">
-                        <div className="h5-sub-label">🔥 点击一键套用 AI 爆款封面文案：</div>
+                        <div className="h5-sub-label">点击一键套用 AI 爆款封面文案：</div>
                         <div className="h5-candidates-list">
                           {coverCandidates.map((cand, cIdx) => (
                             <button
@@ -4411,7 +4510,7 @@ function App() {
                                 <span className="cand-tag">[{cand.tag}]</span>
                                 <span className="cand-title">{cand.title}</span>
                               </div>
-                              <span className="cand-apply">套用 ➔</span>
+                              <span className="cand-apply">套用</span>
                             </button>
                           ))}
                         </div>
@@ -4425,18 +4524,18 @@ function App() {
                   <div className="h5-subtab-content">
                     <div className="h5-form-stack">
                       <div className="h5-field">
-                        <label>🏷️ 胶囊角标</label>
+                        <label>胶囊角标</label>
                         <input
                           type="text"
                           className="h5-input"
                           value={coverTag}
                           onChange={(e) => setCoverTag(e.target.value)}
-                          placeholder="如：⚡ BREAKING 速报"
+                          placeholder="如：BREAKING 速报"
                         />
                       </div>
 
                       <div className="h5-field">
-                        <label>🔥 号召力主标题（醒目大字）</label>
+                        <label>号召力主标题（醒目大字）</label>
                         <input
                           type="text"
                           className="h5-input bold"
@@ -4447,7 +4546,7 @@ function App() {
                       </div>
 
                       <div className="h5-field">
-                        <label>📝 关键副标题（补充说明）</label>
+                        <label>关键副标题（补充说明）</label>
                         <input
                           type="text"
                           className="h5-input"
@@ -4459,42 +4558,50 @@ function App() {
 
                       <div className="h5-pos-grid">
                         <div className="h5-field">
-                          <label>↕️ 纵向位置</label>
+                          <label>纵向位置</label>
                           <div className="h5-pill-group">
                             {[
-                              { id: 'top', label: '⬆️ 顶部' },
-                              { id: 'center', label: '⏺️ 居中' },
-                              { id: 'bottom', label: '⬇️ 底部' }
-                            ].map((p) => (
-                              <button
-                                key={p.id}
-                                type="button"
-                                className={`h5-choice-pill ${coverPosition === p.id ? 'active' : ''}`}
-                                onClick={() => setCoverPosition(p.id)}
-                              >
-                                {p.label}
-                              </button>
-                            ))}
+                              { id: 'top', label: '顶部', Icon: IconAlignTop },
+                              { id: 'center', label: '居中', Icon: IconAlignMiddle },
+                              { id: 'bottom', label: '底部', Icon: IconAlignBottom }
+                            ].map((p) => {
+                              const IconComp = p.Icon;
+                              return (
+                                <button
+                                  key={p.id}
+                                  type="button"
+                                  className={`h5-choice-pill ${coverPosition === p.id ? 'active' : ''}`}
+                                  onClick={() => setCoverPosition(p.id)}
+                                >
+                                  <IconComp size={12} />
+                                  <span>{p.label}</span>
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
 
                         <div className="h5-field">
-                          <label>↔️ 横向对齐</label>
+                          <label>横向对齐</label>
                           <div className="h5-pill-group">
                             {[
-                              { id: 'left', label: '⬅️ 居左' },
-                              { id: 'center', label: '⏺️ 居中' },
-                              { id: 'right', label: '➡️ 居右' }
-                            ].map((a) => (
-                              <button
-                                key={a.id}
-                                type="button"
-                                className={`h5-choice-pill ${coverAlign === a.id ? 'active' : ''}`}
-                                onClick={() => setCoverAlign(a.id)}
-                              >
-                                {a.label}
-                              </button>
-                            ))}
+                              { id: 'left', label: '居左', Icon: IconAlignLeft },
+                              { id: 'center', label: '居中', Icon: IconAlignCenter },
+                              { id: 'right', label: '居右', Icon: IconAlignRight }
+                            ].map((a) => {
+                              const IconComp = a.Icon;
+                              return (
+                                <button
+                                  key={a.id}
+                                  type="button"
+                                  className={`h5-choice-pill ${coverAlign === a.id ? 'active' : ''}`}
+                                  onClick={() => setCoverAlign(a.id)}
+                                >
+                                  <IconComp size={12} />
+                                  <span>{a.label}</span>
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
                       </div>
@@ -4510,7 +4617,7 @@ function App() {
                       <div className="h5-toggle-row">
                         <div className="h5-toggle-info">
                           <div className="h5-toggle-title">
-                            <span>🧩 万物主体遮挡大字</span>
+                            <span>万物主体遮挡大字</span>
                             <span className="h5-mini-badge indigo">3D穿插</span>
                           </div>
                           <p>支持人像、宠物、咖啡美食与地标建筑，大标题穿插在主体身后</p>
@@ -4546,7 +4653,8 @@ function App() {
                             disabled={isGeneratingCutout}
                             onClick={() => handleUniversalCutout(coverImageIdx, cutoutSubjectHint)}
                           >
-                            {isGeneratingCutout ? '⏳ 5.5 万物抠图中...' : '🧩 AI 万物高精度抠图 (5.5)'}
+                            <IconLayers size={13} />
+                            <span>{isGeneratingCutout ? '5.5 万物抠图中...' : 'AI 万物高精度抠图 (5.5)'}</span>
                           </button>
                           <button
                             type="button"
@@ -4554,7 +4662,7 @@ function App() {
                             disabled={isDetectingOutline}
                             onClick={() => handleDetectSubjectOutline(coverImageIdx)}
                           >
-                            {isDetectingOutline ? '⏳ 人像识别中...' : '⚡ 极速人像识别'}
+                            <span>{isDetectingOutline ? '人像识别中...' : '极速人像识别'}</span>
                           </button>
                         </div>
                       </div>
@@ -4569,7 +4677,7 @@ function App() {
                           <div className="h5-toggle-row">
                             <div className="h5-toggle-info">
                               <div className="h5-toggle-title">
-                                <span>🎨 透明底主体贴纸</span>
+                                <span>透明底主体贴纸</span>
                                 <span className="h5-mini-badge indigo">原生RGBA</span>
                               </div>
                               <p>直接生成透明底 PNG 手账/3D Q版贴纸，可贴到封面或单独导出</p>
@@ -4588,9 +4696,9 @@ function App() {
 
                           <div className="h5-pill-group">
                             {[
-                              { id: 'white-border', label: '🏷️ 白边手账' },
-                              { id: '3d-chibi', label: '🧸 3D Q版' },
-                              { id: 'hand-drawn', label: '✏️ 插画贴纸' }
+                              { id: 'white-border', label: '白边手账' },
+                              { id: '3d-chibi', label: '3D Q版' },
+                              { id: 'hand-drawn', label: '插画贴纸' }
                             ].map((st) => (
                               <button
                                 key={st.id}
@@ -4606,11 +4714,12 @@ function App() {
                           <button
                             type="button"
                             className="h5-ai-mini-btn"
-                            style={{ width: '100%', padding: '7px 10px' }}
+                            style={{ width: '100%', padding: '8px 10px' }}
                             disabled={isLoading}
                             onClick={() => handleGenerateSticker(coverImageIdx, stickerStyle)}
                           >
-                            ✨ 一键生成透明底主体贴纸
+                            <IconSparkles size={13} />
+                            <span>一键生成透明底主体贴纸</span>
                           </button>
 
                           {activeStickerObj && (
@@ -4640,7 +4749,7 @@ function App() {
                                   <button
                                     type="button"
                                     className="h5-doodle-sub"
-                                    style={{ flex: 1 }}
+                                    style={{ flex: 1, justifyContent: 'center' }}
                                     onClick={() =>
                                       handleSaveOrDownloadImage(
                                         activeStickerObj.dataUrl,
@@ -4649,7 +4758,8 @@ function App() {
                                       )
                                     }
                                   >
-                                    📥 保存透明 PNG 贴纸
+                                    <IconDownload size={13} />
+                                    <span>保存透明 PNG 贴纸</span>
                                   </button>
                                 </div>
                               </div>
@@ -4664,7 +4774,7 @@ function App() {
                       <div className="h5-toggle-row">
                         <div className="h5-toggle-info">
                           <div className="h5-toggle-title">
-                            <span>✨ 主人公手绘外轮廓线</span>
+                            <span>主人公手绘外轮廓线</span>
                           </div>
                           <p>支持 AI 自动人像描边与自由荧光手绘涂鸦</p>
                         </div>
@@ -4675,7 +4785,7 @@ function App() {
                             disabled={isDetectingOutline}
                             onClick={() => handleDetectSubjectOutline(coverImageIdx, true)}
                           >
-                            {isDetectingOutline ? '⏳ 识别中' : '🤖 AI 描边'}
+                            {isDetectingOutline ? '识别中' : 'AI 描边'}
                           </button>
                           <button
                             type="button"
@@ -4724,6 +4834,7 @@ function App() {
                                   key={c.color}
                                   type="button"
                                   title={c.name}
+                                  aria-label={c.name}
                                   className={`h5-swatch ${outlineColor === c.color ? 'active' : ''}`}
                                   style={{ backgroundColor: c.color, borderColor: c.border }}
                                   onClick={() => setOutlineColor(c.color)}
@@ -4761,10 +4872,16 @@ function App() {
                                 setActivePreviewTab('cover');
                               }}
                             >
-                              {isDoodleMode ? '✍️ 涂鸦绘制中 (点击完成)' : '✍️ 开启自由手绘画笔'}
+                              {isDoodleMode ? '涂鸦绘制中 (点击完成)' : '开启自由手绘画笔'}
                             </button>
-                            <button type="button" className="h5-doodle-sub" onClick={undoLastDoodle}>↩️ 撤销</button>
-                            <button type="button" className="h5-doodle-sub" onClick={clearDoodles}>🧹 清空</button>
+                            <button type="button" className="h5-doodle-sub" onClick={undoLastDoodle}>
+                              <IconRotateCcw size={13} />
+                              <span>撤销</span>
+                            </button>
+                            <button type="button" className="h5-doodle-sub" onClick={clearDoodles}>
+                              <IconTrash size={13} />
+                              <span>清空</span>
+                            </button>
                           </div>
                         </div>
                       )}
@@ -4811,7 +4928,10 @@ function App() {
               <div className="h5-panel-card">
                 <div className="h5-panel-header">
                   <div>
-                    <h2 className="h5-panel-title">✍️ 小红书爆款笔记生成</h2>
+                    <h2 className="h5-panel-title">
+                      <IconFeather size={17} />
+                      <span>小红书爆款笔记生成</span>
+                    </h2>
                     <p className="h5-panel-desc">结合照片视觉细节与 EXIF 真实坐标，智能撰写 3 套高赞笔记</p>
                   </div>
                 </div>
@@ -4821,19 +4941,23 @@ function App() {
                     <label>笔记风格定位</label>
                     <div className="h5-pill-group">
                       {[
-                        { id: '探店', label: '🛍️ 探店打卡' },
-                        { id: '自由定义', label: '✨ 自由定义' },
-                        { id: '运动', label: '🏃 户外运动' }
-                      ].map((st) => (
-                        <button
-                          key={st.id}
-                          type="button"
-                          className={`h5-choice-pill ${copyStyle === st.id ? 'active' : ''}`}
-                          onClick={() => setCopyStyle(st.id)}
-                        >
-                          {st.label}
-                        </button>
-                      ))}
+                        { id: '探店', label: '探店打卡', Icon: IconStore },
+                        { id: '自由定义', label: '自由定义', Icon: IconSparkles },
+                        { id: '运动', label: '户外运动', Icon: IconActivity }
+                      ].map((st) => {
+                        const IconComp = st.Icon;
+                        return (
+                          <button
+                            key={st.id}
+                            type="button"
+                            className={`h5-choice-pill ${copyStyle === st.id ? 'active' : ''}`}
+                            onClick={() => setCopyStyle(st.id)}
+                          >
+                            <IconComp size={13} />
+                            <span>{st.label}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -4879,7 +5003,8 @@ function App() {
                     onClick={handleGenerateAICopy}
                     disabled={isGeneratingCopy}
                   >
-                    {isGeneratingCopy ? '🤖 多模态视觉分析撰写中...' : '✨ 一键生成 3 套小红书爆款文案'}
+                    <IconSparkles size={16} />
+                    <span>{isGeneratingCopy ? '多模态视觉分析撰写中...' : '一键生成 3 套小红书爆款文案'}</span>
                   </button>
                 </div>
 
@@ -4907,17 +5032,19 @@ function App() {
                           onClick={() => {
                             const opt = generatedCopyOptions[activeCopyOptionIdx];
                             const fullText = `【${aiTitle || opt.title}】\n\n${aiBody || opt.body}\n\n${opt.tags}`;
-                            copyToClipboard(fullText, '✅ 爆款文案已复制，可直接去小红书粘贴发布！');
+                            copyToClipboard(fullText, '爆款文案已复制，可直接去小红书粘贴发布');
                           }}
                         >
-                          📋 复制全文
+                          <IconCopy size={13} />
+                          <span>复制全文</span>
                         </button>
                         <button
                           type="button"
                           className="h5-note-act-btn"
                           onClick={exportReportCard}
                         >
-                          📸 导出报告卡
+                          <IconFileImage size={13} />
+                          <span>导出报告卡</span>
                         </button>
                       </div>
                     </div>
@@ -4947,7 +5074,7 @@ function App() {
         </main>
 
         {/* 4. Fixed Native H5 Bottom Navigation Dock */}
-        <nav className="h5-bottom-dock">
+        <nav className="h5-bottom-dock" aria-label="主工作台切换">
           <div className="h5-dock-tabs">
             <button
               type="button"
@@ -4957,7 +5084,7 @@ function App() {
                 setActivePreviewTab('styled');
               }}
             >
-              <span className="dock-icon">📸</span>
+              <span className="dock-icon"><IconImages size={20} /></span>
               <span className="dock-label">选图</span>
               {uploadedImages.length > 0 && (
                 <span className="dock-badge">{uploadedImages.length}</span>
@@ -4969,7 +5096,7 @@ function App() {
               className={`h5-dock-tab ${activeTab === 'edit' ? 'active' : ''}`}
               onClick={() => {
                 if (uploadedImages.length === 0) {
-                  showToast('请先上传或载入示例照片哦！');
+                  showToast('请先上传或载入示例照片');
                   setActiveTab('photos');
                   return;
                 }
@@ -4977,7 +5104,7 @@ function App() {
                 setActivePreviewTab('styled');
               }}
             >
-              <span className="dock-icon">✨</span>
+              <span className="dock-icon"><IconWand size={20} /></span>
               <span className="dock-label">修图</span>
               {activeImage?.editTag && <span className="dock-dot" />}
             </button>
@@ -4987,7 +5114,7 @@ function App() {
               className={`h5-dock-tab ${activeTab === 'style' ? 'active' : ''}`}
               onClick={() => {
                 if (uploadedImages.length === 0) {
-                  showToast('请先上传或载入示例照片哦！');
+                  showToast('请先上传或载入示例照片');
                   setActiveTab('photos');
                   return;
                 }
@@ -4995,7 +5122,7 @@ function App() {
                 setActivePreviewTab('styled');
               }}
             >
-              <span className="dock-icon">🎨</span>
+              <span className="dock-icon"><IconPalette size={20} /></span>
               <span className="dock-label">画风</span>
               {activeImage?.activeStyle && <span className="dock-dot" />}
             </button>
@@ -5005,7 +5132,7 @@ function App() {
               className={`h5-dock-tab ${activeTab === 'cover' ? 'active' : ''}`}
               onClick={() => {
                 if (uploadedImages.length === 0) {
-                  showToast('请先上传或载入示例照片哦！');
+                  showToast('请先上传或载入示例照片');
                   setActiveTab('photos');
                   return;
                 }
@@ -5013,7 +5140,7 @@ function App() {
                 setActivePreviewTab('cover');
               }}
             >
-              <span className="dock-icon">🏷️</span>
+              <span className="dock-icon"><IconLayoutTemplate size={20} /></span>
               <span className="dock-label">封面</span>
             </button>
 
@@ -5022,7 +5149,7 @@ function App() {
               className={`h5-dock-tab ${activeTab === 'copy' ? 'active' : ''}`}
               onClick={() => {
                 if (uploadedImages.length === 0) {
-                  showToast('请先上传或载入示例照片哦！');
+                  showToast('请先上传或载入示例照片');
                   setActiveTab('photos');
                   return;
                 }
@@ -5030,7 +5157,7 @@ function App() {
                 setActivePreviewTab('styled');
               }}
             >
-              <span className="dock-icon">✍️</span>
+              <span className="dock-icon"><IconFeather size={20} /></span>
               <span className="dock-label">文案</span>
               {generatedCopyOptions.length > 0 && (
                 <span className="dock-badge">{generatedCopyOptions.length}</span>
@@ -5048,19 +5175,21 @@ function App() {
             <div className="wechat-modal-card" onClick={(e) => e.stopPropagation()}>
               <div className="wechat-modal-header">
                 <div className="wechat-modal-title">
-                  <span>📱 {wechatSaveModal.title || '保存图片'}</span>
+                  <IconSmartphone size={17} />
+                  <span>{wechatSaveModal.title || '保存图片'}</span>
                 </div>
                 <button
                   type="button"
                   className="wechat-modal-close"
+                  aria-label="关闭存图弹窗"
                   onClick={() => setWechatSaveModal({ isOpen: false, imageSrc: '', title: '', fileName: '' })}
                 >
-                  ✕
+                  <IconX size={18} />
                 </button>
               </div>
 
               <div className="wechat-save-tip-pulse">
-                <span className="tip-hand">👆</span>
+                <span className="tip-hand"><IconHand size={17} /></span>
                 <span>长按下方图片，选择<strong>【保存到手机 / 存储图像】</strong></span>
               </div>
 
@@ -5077,29 +5206,31 @@ function App() {
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    style={{ flex: 1, padding: '0.6rem', fontSize: '0.82rem', fontWeight: 600 }}
+                    style={{ flex: 1, padding: '0.6rem', fontSize: '0.82rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}
                     onClick={() => {
                       const opt = generatedCopyOptions[activeCopyOptionIdx];
                       const fullText = `【${aiTitle || opt.title}】\n\n${aiBody || opt.body}\n\n${opt.tags}`;
-                      copyToClipboard(fullText, '✅ 文案已复制！可直接粘贴发布');
+                      copyToClipboard(fullText, '文案已复制，可直接粘贴发布');
                     }}
                   >
-                    📋 复制发文文案
+                    <IconCopy size={15} />
+                    <span>复制发文文案</span>
                   </button>
                 )}
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  style={{ flex: 1, padding: '0.6rem', fontSize: '0.82rem', fontWeight: 600 }}
+                  style={{ flex: 1, padding: '0.6rem', fontSize: '0.82rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}
                   onClick={() => {
                     const link = document.createElement('a');
                     link.href = wechatSaveModal.imageSrc;
                     link.download = wechatSaveModal.fileName || `xhs-${Date.now()}.jpg`;
                     link.click();
-                    showToast('已开始下载文件！');
+                    showToast('已开始下载文件');
                   }}
                 >
-                  📥 直接下载文件
+                  <IconDownload size={15} />
+                  <span>直接下载文件</span>
                 </button>
               </div>
             </div>
