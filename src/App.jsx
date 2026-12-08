@@ -2022,11 +2022,30 @@ function App() {
         // Draw Watermark text
         ctx.fillStyle = '#1a1a1a';
         
-        // Left text: Brand & Style
+        // Left text: Brand & Style / Film Stock
         const leftTitle = '闪贴 AI';
-        
+
+        const filmWatermarkMap = {
+          kodak_portra_400: '物理胶片 · 彩色负片 | Kodak Portra 400',
+          kodak_gold_200: '物理胶片 · 彩色负片 | Kodak Gold 200',
+          fujifilm_c200: '物理胶片 · 彩色负片 | Fujifilm C200',
+          cinestill_800t: '物理胶片 · 电影卷 | CineStill 800T',
+          kodak_kodachrome_64: '物理胶片 · 反转正片 | Kodak Kodachrome 64',
+          fujifilm_provia_100f: '物理胶片 · 反转正片 | Fujifilm Provia 100F',
+          ilford_hp5_plus_400: '物理胶片 · 银盐黑白 | Ilford HP5 Plus 400',
+          kodak_tmax_100: '物理胶片 · 银盐黑白 | Kodak T-Max 100'
+        };
+        const isSpektraFilm = Boolean(filmWatermarkMap[styleName]) || String(modelName || '').startsWith('SpektraLab');
+
         let leftSubtitle = '吉卜力动漫风 | Ghibli Style';
-        if (styleName === 'clay') {
+        if (filmWatermarkMap[styleName]) {
+          leftSubtitle = filmWatermarkMap[styleName];
+        } else if (isSpektraFilm) {
+          const prettyFilm = String(styleName || 'Film')
+            .replace(/_/g, ' ')
+            .replace(/\b\w/g, (c) => c.toUpperCase());
+          leftSubtitle = `物理胶片 | ${prettyFilm}`;
+        } else if (styleName === 'clay') {
           leftSubtitle = '泥塑黏土风 | Clay Style';
         } else if (styleName === 'japanese-film') {
           leftSubtitle = '日式胶片风 | Retro Film';
@@ -2061,10 +2080,10 @@ function App() {
         ctx.font = `bold ${fontSizeMain}px sans-serif`;
         
         let rightTitle = 'AI Style Studio';
-        if (modelName === 'dashscope-wanx') {
+        if (isSpektraFilm) {
+          rightTitle = 'SpektraLab Film';
+        } else if (modelName === 'dashscope-wanx') {
           rightTitle = 'DashScope Wanx 2.1';
-        } else if (modelName === 'SpektraLab Spectral') {
-          rightTitle = 'SpektraLab Spectral';
         }
         ctx.fillText(rightTitle, canvas.width - paddingX, img.height + watermarkHeight * 0.42);
         
@@ -2089,7 +2108,7 @@ function App() {
         
         ctx.fillStyle = '#666666';
         ctx.font = `${fontSizeSub}px sans-serif`;
-        const rightSubtitle = `${dateStr}  ${locStr}`.trim() || 'AI 智能创作';
+        const rightSubtitle = `${dateStr}  ${locStr}`.trim() || (isSpektraFilm ? '81波段物理显影' : 'AI 智能创作');
         ctx.fillText(rightSubtitle, canvas.width - paddingX, img.height + watermarkHeight * 0.72);
         
         const watermarkedDataUri = canvas.toDataURL('image/jpeg', 0.95);
